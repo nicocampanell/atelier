@@ -29,6 +29,7 @@ npx wrangler secret put SUPABASE_ANON_KEY --name atelier-api
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --name atelier-api
 npx wrangler secret put ATELIER_OWNER_EMAIL --name atelier-api
 npx wrangler secret put TYPESAFE_API_KEY --name atelier-api   # optional
+npx wrangler secret put VOYAGE_API_KEY --name atelier-api     # optional visual embeddings
 npx wrangler secret put CRON_SECRET --name atelier-api        # optional but needed for cron
 npx wrangler secret put ATELIER_ALLOWED_ORIGINS --name atelier-api  # canvas origin(s)
 ```

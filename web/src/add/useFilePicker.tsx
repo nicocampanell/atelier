@@ -1,5 +1,5 @@
 import { useCallback, useRef, type ReactNode } from 'react';
-import { IMAGE_TYPES } from '../refs/contracts';
+import { IMAGE_TYPES, VIDEO_TYPES } from '../refs/contracts';
 
 /** A hidden multi-file input. Render `input` once; call `open()` from the menu or a shortcut. */
 export function useFilePicker(onFiles: (files: File[]) => void): { open(): void; input: ReactNode } {
@@ -10,7 +10,7 @@ export function useFilePicker(onFiles: (files: File[]) => void): { open(): void;
       ref={ref}
       type="file"
       multiple
-      accept={IMAGE_TYPES.join(',')}
+      accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(',')}
       hidden
       tabIndex={-1}
       aria-hidden="true"

@@ -78,7 +78,7 @@ interface SaveRow {
   tags: string[] | null;
 }
 
-function toSave(r: SaveRow, asset: { media_type: string; bytes: number } | null): Save {
+function toSave(r: SaveRow, asset: { id: string; media_type: string; bytes: number } | null): Save {
   return {
     id: r.id,
     kind: r.kind as SaveKind,
@@ -86,7 +86,7 @@ function toSave(r: SaveRow, asset: { media_type: string; bytes: number } | null)
     title: r.title,
     description: r.description,
     previewUrl: r.preview_url,
-    asset: asset ? { mediaType: asset.media_type, bytes: asset.bytes } : null,
+    asset: asset ? { mediaType: asset.media_type, bytes: asset.bytes, ...(r.kind === "video" ? { url: `/api/assets/${asset.id}` } : {}) } : null,
     status: r.status as SaveStatus,
     error: r.error,
     duplicateOf: r.duplicate_of,
@@ -95,17 +95,17 @@ function toSave(r: SaveRow, asset: { media_type: string; bytes: number } | null)
   };
 }
 
-async function assetsFor(userId: string, saveIds: string[]): Promise<Map<string, { media_type: string; bytes: number }>> {
-  const map = new Map<string, { media_type: string; bytes: number }>();
+async function assetsFor(userId: string, saveIds: string[]): Promise<Map<string, { id: string; media_type: string; bytes: number }>> {
+  const map = new Map<string, { id: string; media_type: string; bytes: number }>();
   if (!saveIds.length) return map;
   const { data, error } = await db()
     .from("asset")
-    .select("save_id, media_type, bytes")
+    .select("id, save_id, media_type, bytes")
     .eq("user_id", userId)
     .in("save_id", saveIds)
     .limit(saveIds.length);
   if (error) sbError(error);
-  for (const a of data ?? []) map.set(a.save_id, { media_type: a.media_type, bytes: a.bytes });
+  for (const a of data ?? []) map.set(a.save_id, { id: a.id, media_type: a.media_type, bytes: a.bytes });
   return map;
 }
 
@@ -301,7 +301,7 @@ export async function createNoteSave(
 export async function createUploadSave(
   userId: string,
   input: {
-    kind: "image" | "file";
+    kind: "image" | "file" | "video";
     title: string;
     mediaType: string;
     bytes: number;

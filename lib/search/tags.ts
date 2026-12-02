@@ -44,6 +44,9 @@ const VOCAB: [string, string, string][] = [
   ["abstract", "Is this abstract?", ""],
   ["3d", "Is this a 3D render?", "render rendered"],
   ["japanese", "Does the image contain Japanese or Chinese characters?", "asian"],
+  ["warm", "Is the overall palette warm, dominated by warm colors or warm neutral tones?", "warm-toned"],
+  ["monochrome", "Is the design almost entirely grayscale or composed of shades of a single color?", "monochromatic grayscale"],
+  ["clean UI", "Does this show a website or app interface with a clear, uncluttered layout?", "clean interface tidy UI"],
 ];
 const BY_TAG = new Map(VOCAB.map(([tag, , words]) => [tag, words]));
 /** Jev's suggested "yes" threshold. ponytail: not tuned on a labelled set; revisit with real misses. */

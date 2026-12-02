@@ -35,4 +35,17 @@ describe('filterReferences', () => {
     expect(r.map((x) => x.id)).toContain('f-pizza');
     expect(filterReferences('pizza', ['interior'])).toEqual([]);
   });
+
+  it('shows visual-only matches in server order and keeps local matches and tag filters', () => {
+    const [poster, photo, local] = [
+      { ...REFERENCES[0], id: 'poster', serverId: 'srv-poster', title: 'IMG_001', tags: ['print'] },
+      { ...REFERENCES[0], id: 'photo', serverId: 'srv-photo', title: 'Monochrome poster', tags: ['photo'] },
+      { ...REFERENCES[0], id: 'local', title: 'Local monochrome poster', tags: ['print'] },
+    ].map((ref) => ({ ...ref, body: undefined }));
+    const list = [photo, local, poster];
+    const serverIds = ['srv-poster', 'srv-photo'];
+    expect(filter('monochrome poster', [], list, serverIds)).toEqual([poster, photo, local]);
+    expect(filter('monochrome poster', ['print'], list, serverIds)).toEqual([poster, local]);
+    expect(filter('monochrome poster', [], list)).toEqual([photo, local]);
+  });
 });

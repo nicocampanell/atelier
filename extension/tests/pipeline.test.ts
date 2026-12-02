@@ -201,6 +201,50 @@ describe("capture state machine", () => {
     }
     expect(log).not.toHaveBeenCalled();
   });
+
+  const video = (videoUrl = "https://media.example/clip.mp4") => page({
+    origin: { type: "menu" },
+    request: { kind: "video", videoUrl, pageUrl: "https://example.com/demo", title: "Demo" },
+  });
+
+  it("archives a web video's bytes and page provenance in the chosen project", async () => {
+    mockFetch((url) => {
+      if (url === "https://media.example/clip.mp4") {
+        return new Response("mp4", { headers: { "content-type": "video/mp4" } });
+      }
+      if (url.endsWith("/api/projects")) return projects();
+      return env(save({ kind: "video", status: "ready" }), 202);
+    });
+    expect((await run(video())).states.at(-1)?.state).toBe("ready");
+    expect(calls[0]!.init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer" });
+    expect(calls[0]!.init.headers).toBeUndefined();
+    const body = calls.find((c) => c.init.method === "POST")!.init.body as FormData;
+    expect(body.get("sourceUrl")).toBe("https://example.com/demo");
+    expect(body.get("projectId")).toBe("p1");
+    expect(body.get("expectedKind")).toBe("video");
+    const file = body.get("file") as File;
+    expect(file.name).toBe("video.mp4");
+    expect(file.size).toBe(3);
+  });
+
+  it("reports inaccessible or unsupported videos without saving a page in their place", async () => {
+    mockFetch(() => new Response("#EXTM3U", { headers: { "content-type": "application/vnd.apple.mpegurl" } }));
+    expect((await run(video())).states.at(-1)).toMatchObject({ state: "failed", retry: false });
+    expect(calls).toHaveLength(1);
+    expect((await run(video("blob:https://example.com/player"))).states.at(-1)).toMatchObject({ state: "failed", retry: false });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("cancels an oversized video without waiting for its entire body", async () => {
+    const cancel = vi.fn();
+    mockFetch(() => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(25 * 1024 * 1024 + 1)); },
+      cancel,
+    }), { headers: { "content-type": "video/webm" } }));
+    expect((await run(video())).states.at(-1)).toMatchObject({ state: "failed", message: expect.stringContaining("25 MB") });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(1);
+  });
 });
 
 describe("api client", () => {

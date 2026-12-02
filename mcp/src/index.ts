@@ -7,8 +7,10 @@ import { z } from "zod";
 import { AtelierClient, loadConfig } from "./client.js";
 import { buildBoardBrief, combineBriefs, type BriefMode } from "./brief.js";
 import { listVisualTags } from "./tags.js";
+import { MAX_VIDEO_SAMPLES } from "./video.js";
 
 const modeSchema = z.enum(["direction", "implement", "full"]).default("full");
+type InspectionContent = { type: "text"; text: string } | { type: "image"; mimeType: string; data: string };
 
 function text(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
@@ -92,7 +94,7 @@ export function createServer(client: AtelierClient) {
         "Search the Atelier library when no board is named. Always returns tags on each save. Prefer export_board_brief when the user names a folder/board.",
       inputSchema: {
         q: z.string().describe("Search query"),
-        kinds: z.array(z.enum(["url", "image", "file", "note"])).optional(),
+        kinds: z.array(z.enum(["url", "image", "file", "note", "video"])).optional(),
         tags: z.array(z.string()).optional().describe("Keep hits that include all of these tags"),
       },
     },
@@ -125,16 +127,37 @@ export function createServer(client: AtelierClient) {
   server.registerTool(
     "inspect_reference",
     {
-      description: "Open a saved reference by save ID or exact source URL. Returns metadata and the image itself when an Atelier asset can be accessed. Review its evidence before building.",
+      description: "Open a saved reference by save ID or exact source URL. Returns metadata and image evidence, including timestamped frames for videos. Analyze the visible states and changes, cite the save ID and frame timestamps, and refine with closer timestamps when needed.",
       inputSchema: {
         saveId: z.string().trim().min(1).max(200).optional().describe("Atelier save ID"),
         sourceUrl: z.string().url().max(2048).optional().describe("Exact source URL recorded by Atelier"),
+        timestamps: z.array(z.number().finite().nonnegative()).min(1).max(MAX_VIDEO_SAMPLES).optional().describe("Video times in seconds. Defaults to six samples across the clip."),
       },
     },
-    async ({ saveId, sourceUrl }) => {
+    async ({ saveId, sourceUrl, timestamps }) => {
       try {
         if (Boolean(saveId) === Boolean(sourceUrl)) throw new Error("Provide exactly one of saveId or sourceUrl.");
         const save = saveId ? await client.getSave(saveId) : await client.getSaveBySourceUrl(sourceUrl!);
+        if (save.kind === "video") {
+          const video = await client.inspectSaveVideo(save, timestamps);
+          if (video.status !== "available") return text({ reference: save, credit: null, media: { type: "video", ...video } });
+          const { frames, ...videoMetadata } = video;
+          const metadata = {
+            reference: save,
+            credit: null,
+            media: {
+              type: "video",
+              ...videoMetadata,
+              frames: frames.map(({ seconds, requestedSeconds }, index) => ({ seconds, requestedSeconds, contentIndex: index + 1 })),
+            },
+            guidance: "Describe what appears at each relevant timestamp and cite the save ID. Samples show visual states at specific times. Treat the trigger, easing, and changes between samples as uncertain unless the evidence shows them.",
+          };
+          const content: InspectionContent[] = [
+            { type: "text", text: JSON.stringify(metadata, null, 2) },
+            ...frames.map((frame) => ({ type: "image" as const, mimeType: "image/jpeg", data: frame.data })),
+          ];
+          return { content };
+        }
         const image = await client.inspectSaveImage(save);
         const metadata = {
           reference: save,
@@ -143,7 +166,7 @@ export function createServer(client: AtelierClient) {
             ? { status: image.status, mimeType: image.mimeType }
             : image,
         };
-        const content: Array<{ type: "text"; text: string } | { type: "image"; mimeType: string; data: string }> = [
+        const content: InspectionContent[] = [
           { type: "text", text: JSON.stringify(metadata, null, 2) },
         ];
         if (image.status === "available") content.push({ type: "image", mimeType: image.mimeType, data: image.data });
@@ -157,7 +180,7 @@ export function createServer(client: AtelierClient) {
   server.registerTool(
     "get_reference",
     {
-      description: "Fetch one Atelier save by id. Includes tags and previewUrl. For image content use inspect_reference.",
+      description: "Fetch one Atelier save by ID. Includes tags and previewUrl. For images or video frames, use inspect_reference.",
       inputSchema: { id: z.string() },
     },
     async ({ id }) => {

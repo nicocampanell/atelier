@@ -5,7 +5,7 @@ import { markMainSeen } from '../state/boards';
 import type { Reference } from '../types';
 import type { CameraApi } from '../canvas/useCamera';
 import { useReferences } from '../refs/store';
-import { addImageFile, addLink, addNote, removeRef, validateImageFile } from '../refs/actions';
+import { addImageFile, addVideoFile, addLink, addNote, removeRef } from '../refs/actions';
 import type { ToastsApi } from './UndoToast';
 
 const STACK_STEP = 24;
@@ -151,12 +151,7 @@ export function useAddActions(ctx: Ctx) {
       const refs: Reference[] = [];
       const rejected: string[] = [];
       for (const f of files) {
-        const v = validateImageFile(f);
-        if (!v.ok) {
-          rejected.push(v.error);
-          continue;
-        }
-        const r = addImageFile(f);
+        const r = f.type.startsWith('video/') ? addVideoFile(f) : addImageFile(f);
         if (r.ok) refs.push(r.ref);
         else rejected.push(r.error);
       }

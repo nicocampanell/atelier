@@ -10,7 +10,7 @@ export function apiUrl(path: string): string {
   return `${base}${path}`;
 }
 
-export type SaveKind = 'url' | 'image' | 'file' | 'note';
+export type SaveKind = 'url' | 'image' | 'video' | 'file' | 'note';
 export type SaveStatus = 'accepted' | 'processing' | 'ready' | 'failed';
 
 export interface Save {
@@ -20,7 +20,7 @@ export interface Save {
   title: string;
   description: string | null;
   previewUrl: string | null;
-  asset: { mediaType: string; bytes: number } | null;
+  asset: { mediaType: string; bytes: number; url?: string } | null;
   status: SaveStatus;
   error: string | null;
   duplicateOf: string | null;
@@ -157,10 +157,14 @@ export function createApiClient(opts: ClientOptions = {}) {
     deleteProject: (id: string) => call<{ id: string }>(`/api/projects/${enc(id)}`, { method: 'DELETE' }),
     health: () => call<{ semantic: boolean }>('/api/health', {}, false),
     listSaves: (limit = 50, cursor?: string) => call<SavesPage>(`/api/saves?limit=${enc(String(limit))}${cursor ? `&cursor=${enc(cursor)}` : ""}`),
-    search: (query: string) => call<{ hits: { save: Save }[]; weaker: { save: Save }[]; semantic: boolean }>(`/api/search?q=${enc(query)}`),
-    uploadImage(file: File, title?: string, idempotencyKey?: string) {
+    search: (query: string, kinds?: SaveKind[]) => {
+      const filter = kinds?.length ? `&kinds=${enc(kinds.join(','))}` : '';
+      return call<{ hits: { save: Save }[]; weaker: { save: Save }[]; semantic: boolean }>(`/api/search?q=${enc(query)}${filter}`);
+    },
+    uploadImage(file: File, title?: string, idempotencyKey?: string, expectedKind?: 'video') {
       const form = new FormData();
       form.append('file', file, file.name);
+      if (expectedKind) form.append('expectedKind', expectedKind);
       if (title) form.append('title', title);
       return call<Save>('/api/saves', { method: 'POST', body: form, headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {} });
     },

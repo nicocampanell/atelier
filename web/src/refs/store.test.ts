@@ -205,7 +205,7 @@ describe('hydration', () => {
       entry({ id: 'u-note', kind: 'note', status: 'ready', body: 'hi' }),
       entry({ id: 'r-sofa', kind: 'note' }),
       entry({ id: 'no-prefix', kind: 'note' }),
-      entry({ id: 'u-bad-kind', kind: 'video' }),
+      entry({ id: 'u-bad-kind', kind: 'audio' }),
       entry({ id: 'u-bad-size', kind: 'note', w: -1 }),
       entry({ id: 'u-note', kind: 'note', title: 'dup' }),
       'garbage',

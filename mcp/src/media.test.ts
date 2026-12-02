@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { inspectImage } from "./media.js";
+import { downloadVideo, inspectImage } from "./media.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -49,4 +49,17 @@ test("reports missing previews, API errors, oversized content and mismatched byt
   assert.equal((await inspectImage("/api/assets/id", ...args)).status, "unsupported");
   globalThis.fetch = async () => new Response(png, { headers: { "content-type": "image/png", "content-length": "20971521" } });
   assert.equal((await inspectImage("/api/assets/id", ...args)).status, "too_large");
+});
+
+test("video downloads are restricted to saved Atelier assets and capped at 25 MiB", async () => {
+  const [, apiUrl, storageUrl, token] = args;
+  const calls: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push(String(input));
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer secret-token");
+    return new Response(null, { headers: { "content-type": "video/mp4", "content-length": String(25 * 1024 * 1024 + 1) } });
+  };
+  assert.equal((await downloadVideo("https://cdn.example/clip.mp4", "video/mp4", apiUrl, storageUrl, token)).status, "unsupported");
+  assert.equal((await downloadVideo("/api/assets/video", "video/mp4", apiUrl, storageUrl, token)).status, "too_large");
+  assert.deepEqual(calls, [apiUrl + "/api/assets/video"]);
 });

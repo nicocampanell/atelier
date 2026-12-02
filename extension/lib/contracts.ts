@@ -25,6 +25,12 @@ export type CaptureRequest =
       title?: string;
     }
   | {
+      kind: "video";
+      videoUrl: string;
+      pageUrl: string;
+      title?: string;
+    }
+  | {
       /** Screenshot of the visible tab, optionally cropped to a CSS-pixel rect of the viewport. */
       kind: "screenshot";
       pageUrl: string;

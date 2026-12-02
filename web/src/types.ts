@@ -1,7 +1,7 @@
 // Shared contracts between the canvas and search modules. Do not change shapes
 // without updating both sides.
 
-export type ReferenceKind = 'image' | 'note' | 'link';
+export type ReferenceKind = 'image' | 'video' | 'note' | 'link';
 
 /** Lifecycle of a user-added reference. Seed references have no status. */
 export type ReferenceStatus = 'saving' | 'ready' | 'failed';

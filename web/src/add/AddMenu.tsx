@@ -105,7 +105,7 @@ export function AddMenu({ status, onUpload, onLink, onNote, onConnect, at, onClo
         >
           <button type="button" role="menuitem" className="add__item" onClick={() => choose(onUpload)}>
             <ImagePlus size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span className="add__label">Upload images…</span>
+            <span className="add__label">Upload images or videos…</span>
             <kbd className="add__kbd" aria-hidden="true">{MOD}{SHIFT}U</kbd>
           </button>
           <button type="button" role="menuitem" className="add__item" onClick={() => choose(onLink)}>

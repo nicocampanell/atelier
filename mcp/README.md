@@ -36,7 +36,7 @@ The MCP also accepts `ATELIER_SUPABASE_URL` and `ATELIER_SUPABASE_ANON_KEY`. Inc
 
 ## Build from a save or board
 
-- Open one saved reference with `inspect_reference`. Pass either `saveId` or the exact saved `sourceUrl`. The tool returns the save's provenance and an image when the preview is available.
+- Open one saved reference with `inspect_reference`. Pass either `saveId` or the exact saved `sourceUrl`. The tool returns the save's provenance and any available image or video frames.
 - Use `export_board_brief` to read a hosted board. `direction` draws from its visuals, `implement` includes the notes as requirements, and `full` includes both. Open the saves you intend to use before building.
 - Use `export_combined_brief` with roles per board when different boards set palette, layout, or motion. `search_references` and `list_visual_tags` help you find specific details. The metadata-only `get_reference` and URL-only `get_reference_preview` remain available.
 
@@ -44,7 +44,13 @@ In Paseo, run **Build from Atelier references**. Provide a hosted board or saved
 
 The isolated playbook starts from the target repository's remote base branch. Ensure that base has the component or project area you want to change. A board visible only in a browser's local canvas must sync to the API before the MCP can open it. See the [playbook setup](../.paseo/plugins/playbooks/README.md) to use it in another repository.
 
-Uploaded images use Atelier's authenticated asset route. Link previews use the API's `GET /api/saves/{id}/preview` route, which must be available in the environment you connect to. If an image is unavailable, the tool still returns the reference metadata and reports the missing evidence. For motion, save stills you want the agent to inspect and provide their order or timestamps to the playbook.
+Uploaded media uses Atelier's authenticated asset route. Link previews use the API's `GET /api/saves/{id}/preview` route. If media is unavailable, the tool still returns the reference metadata and a reason.
+
+### Inspect a video
+
+The host running Atelier MCP needs `ffmpeg` and `ffprobe` on its `PATH`. Video inspection supports saved MP4 and WebM clips up to 25 MiB.
+
+Call `inspect_reference` with the video save ID. It samples six times across the clip by default. To inspect a transition more closely, pass up to six timestamps in seconds, for example `{"saveId":"…","timestamps":[0.2,0.35,0.5]}`. Each returned JPEG has a decoded timestamp and an index in the response content. The calling model can cite the save ID and those timestamps when describing visible states and motion. The tool returns visual frames and timestamps only.
 
 ## Check locally
 

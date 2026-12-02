@@ -26,7 +26,7 @@ vi.mock('../api/client', () => {
 });
 
 import * as api from '../api/client';
-import { _resetBackendForTests, connectBackend, disconnectBackend, getBackendStatus, refreshServerSaves, syncRef } from './backend';
+import { _resetBackendForTests, connectBackend, disconnectBackend, ensureVideoOriginal, getBackendStatus, refreshServerSaves, syncRef } from './backend';
 import { blobStore } from './idb';
 import { removeRef } from './actions';
 import { _resetForTests, newUserId, refsInternal, refsStore } from './store';
@@ -223,6 +223,21 @@ describe('connect / disconnect', () => {
 
 
 describe('server capture import', () => {
+  it('imports video captures and fetches the protected original when opened', async () => {
+    const video = save({ kind: 'video', status: 'ready', asset: { mediaType: 'video/mp4', bytes: 12, url: '/api/assets/video-1' }, sourceUrl: 'https://example.com/watch' });
+    vi.mocked(api.listSaves).mockResolvedValueOnce({ saves: [video], next: null } as never);
+    vi.mocked(api.getSave).mockResolvedValueOnce(video as never);
+    vi.mocked(api.fetchAsset).mockResolvedValueOnce(new Blob(['video'], { type: 'video/mp4' }));
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:video', revokeObjectURL: vi.fn() }));
+    await refreshServerSaves();
+    const ref = refsStore.getSnapshot().list.find((r) => r.serverId === 's1')!;
+    expect(ref).toMatchObject({ kind: 'video', url: 'https://example.com/watch', status: 'ready' });
+    expect(api.fetchAsset).not.toHaveBeenCalled();
+    expect(await ensureVideoOriginal(ref.id)).toBe('blob:video');
+    expect(api.fetchAsset).toHaveBeenCalledWith('video-1');
+    expect(refsStore.get(ref.id)?.src).toBe('blob:video');
+  });
+
   it('keeps paginated captures newest first and puts later captures at the top', async () => {
     vi.mocked(api.listSaves)
       .mockResolvedValueOnce({ saves: [save({ id: 'newest' }), save({ id: 'middle' })], next: 'older' } as never)

@@ -17,7 +17,7 @@ import {
 } from '../api/client';
 import type { BackendStatus } from './contracts';
 import { blobStore } from './idb';
-import { LINK_SIZE, refsInternal } from './store';
+import { LINK_SIZE, ensureOriginal, refsInternal } from './store';
 
 export const POLL_INTERVAL_MS = 1000;
 export const POLL_MAX_ATTEMPTS = 90;
@@ -116,7 +116,7 @@ async function loadServerSaves(): Promise<void> {
       if (deleting.has(save.id)) continue;
       const existing = refsInternal.allUsers().find((r) => r.serverId === save.id);
       if (existing && (refsInternal.isHidden(existing.id) || syncing.has(existing.id))) continue;
-      const kind = save.kind === 'image' ? 'image' : save.kind === 'note' ? 'note' : 'link';
+      const kind = save.kind === 'image' ? 'image' : save.kind === 'video' ? 'video' : save.kind === 'note' ? 'note' : 'link';
       const id = existing?.id ?? `u-server-${save.id}`;
       const status = save.status === 'ready' ? 'ready' : save.status === 'failed' ? 'failed' : 'saving';
       const sync = save.status === 'ready' ? 'synced' : save.status === 'failed' ? 'failed' : 'syncing';
@@ -126,7 +126,7 @@ async function loadServerSaves(): Promise<void> {
         const tags = serverTags.some((t) => !existing.tags.includes(t)) ? [...new Set([...existing.tags, ...serverTags])] : existing.tags;
         refsInternal.update(id, { title: save.title || existing.title, source, tags, body: save.description ?? undefined, url: save.sourceUrl ?? undefined, status, sync, error: save.status === 'failed' ? save.error ?? 'Processing failed.' : undefined });
       } else {
-        refsInternal.add({ id, kind, title: save.title || 'Untitled', source, tags: serverTags, color: '#e9e6e0', w: LINK_SIZE.w, h: kind === 'image' ? 200 : LINK_SIZE.h, body: save.description ?? undefined, url: save.sourceUrl ?? undefined, serverId: save.id, status, sync, error: save.status === 'failed' ? save.error ?? 'Processing failed.' : undefined });
+        refsInternal.add({ id, kind, title: save.title || 'Untitled', source, tags: serverTags, color: '#e9e6e0', w: LINK_SIZE.w, h: kind === 'image' || kind === 'video' ? 200 : LINK_SIZE.h, body: save.description ?? undefined, url: save.sourceUrl ?? undefined, serverId: save.id, status, sync, error: save.status === 'failed' ? save.error ?? 'Processing failed.' : undefined });
       }
       if (save.previewUrl && !refsInternal.getAny(id)?.thumbSrc) void fetchThumbnail(id, save).catch(() => {});
     }
@@ -184,7 +184,7 @@ function failMessage(e: unknown): string {
   return 'Not synced: something went wrong.';
 }
 
-const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif', 'image/jpeg': 'jpg' };
+const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif', 'image/jpeg': 'jpg', 'video/mp4': 'mp4', 'video/webm': 'webm' };
 
 /** Waits for the backend to finish processing a save, polling once a second for up to 90 s. */
 async function pollSave(initial: Save, id: string, myEpoch: number): Promise<Save | null> {
@@ -233,7 +233,7 @@ async function fetchThumbnail(id: string, save: Save): Promise<void> {
  */
 export async function syncRef(id: string, opts: { retry?: boolean } = {}): Promise<void> {
   const ref = refsInternal.getAny(id);
-  if (!ref || ref.status !== 'ready' || (ref.kind !== 'image' && ref.kind !== 'link') || syncing.has(id)) return;
+  if (!ref || ref.status !== 'ready' || (ref.kind !== 'image' && ref.kind !== 'video' && ref.kind !== 'link') || syncing.has(id)) return;
   if (status !== 'connected') {
     if (opts.retry) refsInternal.update(id, { sync: 'failed', error: "Not synced: the backend isn't connected." });
     return;
@@ -250,11 +250,14 @@ export async function syncRef(id: string, opts: { retry?: boolean } = {}): Promi
     let serverId = ref.serverId;
     let save: Save;
     if (!serverId) {
-      if (ref.kind === 'image') {
+      if (ref.kind === 'image' || ref.kind === 'video') {
         const blob = await blobStore.get(id, 'orig');
         if (!blob) throw new ApiClientError('missing_file', 'the original file is missing.', 0);
         const ext = EXT[blob.type] ?? 'bin';
-        save = await uploadImage(new File([blob], `${ref.title || 'image'}.${ext}`, { type: blob.type }), ref.title, id);
+        const file = new File([blob], `${ref.title || 'image'}.${ext}`, { type: blob.type });
+        save = ref.kind === 'video'
+          ? await uploadImage(file, ref.title, id, 'video')
+          : await uploadImage(file, ref.title, id);
       } else {
         if (!ref.url) throw new ApiClientError('bad_request', 'the link has no address.', 0);
         save = await saveLink(ref.url, undefined, id);
@@ -317,3 +320,37 @@ if (status === 'checking') setTimeout(() => void checkConnection(), 0);
 
 // Capture changes from the extension while the application remains open.
 if (typeof window !== 'undefined') window.setInterval(() => { if (status === 'connected') void refreshServerSaves(); }, 5000);
+
+const videoLoads = new Map<string, Promise<string | undefined>>();
+
+/** Load an original video on demand, including videos saved on another device. */
+export function ensureVideoOriginal(id: string): Promise<string | undefined> {
+  const existing = videoLoads.get(id);
+  if (existing) return existing;
+  const pending = loadVideoOriginal(id).finally(() => videoLoads.delete(id));
+  videoLoads.set(id, pending);
+  return pending;
+}
+
+async function loadVideoOriginal(id: string): Promise<string | undefined> {
+  const local = await ensureOriginal(id);
+  if (local) return local;
+  const ref = refsInternal.getAny(id);
+  if (!ref || ref.kind !== 'video' || !ref.serverId) return undefined;
+  const save = await getSave(ref.serverId);
+  const asset = /^\/api\/assets\/([^/?#]+)$/.exec(save.asset?.url ?? '');
+  if (!asset) throw new Error('The saved video is unavailable.');
+  const blob = await fetchAsset(decodeURIComponent(asset[1]));
+  if (!blob.type.startsWith('video/')) throw new Error('The saved video could not be read.');
+  if (!refsInternal.getAny(id)) return undefined;
+  const kept = await blobStore.put(id, 'orig', blob);
+  if (!refsInternal.getAny(id)) {
+    void blobStore.delete(id);
+    return undefined;
+  }
+  if (kept) refsInternal.setHasBlob(id, true);
+  const src = URL.createObjectURL(blob);
+  if (refsInternal.update(id, { src })) return src;
+  URL.revokeObjectURL(src);
+  return undefined;
+}

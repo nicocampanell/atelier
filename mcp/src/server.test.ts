@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -62,3 +63,62 @@ test("MCP reads the saved object and image through the authenticated API", async
     await server.close();
   }
 });
+
+const hasFfmpeg = ["ffmpeg", "ffprobe"].every((command) =>
+  spawnSync(command, ["-version"], { stdio: "ignore" }).status === 0);
+
+for (const format of ["mp4", "webm"]) {
+  test(`MCP decodes a saved ${format} into ordered timestamped JPEG blocks`, { skip: !hasFfmpeg }, async () => {
+    const fixture = spawnSync("ffmpeg", [
+      "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x64:r=5:d=2",
+      ...(format === "mp4" ? ["-c:v", "mpeg4", "-movflags", "frag_keyframe+empty_moov"] : ["-c:v", "libvpx-vp9"]),
+      "-f", format, "pipe:1",
+    ]);
+    assert.equal(fixture.status, 0, fixture.stderr.toString());
+    const config = { apiUrl: "https://atelier.example", supabaseUrl: "https://storage.example", supabaseAnonKey: "key", email: "test@example.org", password: "test" };
+    const apiClient = new AtelierClient(config);
+    (apiClient as unknown as { session: unknown }).session = { access_token: "owner-token", expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    const video = { ...save, kind: "video", previewUrl: null, asset: { url: "/api/assets/v", mediaType: `video/${format}`, bytes: fixture.stdout.length } };
+    const storageUrl = "https://storage.example/storage/v1/object/sign/atelier-assets/v?token=signed";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      const authorization = new Headers(init?.headers).get("authorization");
+      assert.equal(authorization, url === storageUrl ? null : "Bearer owner-token");
+      if (url === config.apiUrl + "/api/saves/s1") return Response.json({ ok: true, data: video });
+      if (url === config.apiUrl + "/api/assets/v") return Response.redirect(storageUrl, 302);
+      if (url === storageUrl) return new Response(new Uint8Array(fixture.stdout), { headers: { "content-type": video.asset.mediaType } });
+      throw new Error("Unexpected fetch");
+    };
+    const server = createServer(apiClient);
+    const client = new Client({ name: "test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const result = await client.callTool({ name: "inspect_reference", arguments: { saveId: "s1", timestamps: [1.2, 0.24, 30] } });
+      assert.ok(Array.isArray(result.content));
+      const metadata = JSON.parse((result.content[0] as { text: string }).text);
+      assert.equal(metadata.media.status, "available", JSON.stringify(metadata.media));
+      assert.deepEqual(metadata.media.frames, [
+        { seconds: 0.4, requestedSeconds: 0.24, contentIndex: 1 },
+        { seconds: 1.2, requestedSeconds: 1.2, contentIndex: 2 },
+      ]);
+      assert.ok(metadata.media.durationSeconds >= 1.8);
+      assert.deepEqual(metadata.media.unavailableTimestamps, [30]);
+      for (const block of result.content.slice(1)) {
+        assert.equal(block.type, "image");
+        assert.equal(block.mimeType, "image/jpeg");
+        assert.equal(Buffer.from(block.data, "base64").subarray(0, 3).toString("hex"), "ffd8ff");
+      }
+      if (format === "mp4") {
+        const automatic = await client.callTool({ name: "inspect_reference", arguments: { saveId: "s1" } });
+        assert.ok(Array.isArray(automatic.content));
+        assert.equal(automatic.content.length, 7);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+      await client.close();
+      await server.close();
+    }
+  });
+}

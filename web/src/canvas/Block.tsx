@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
-import { ExternalLink, Folder, Link as LinkIcon } from 'lucide-react';
+import { ExternalLink, Folder, Link as LinkIcon, Video } from 'lucide-react';
 import type { BoardItem } from '../types';
 import { BoardPreview } from '../boards/BoardPreview';
 import { PREVIEW_H, PREVIEW_W } from '../boards/geometry';
@@ -107,6 +107,9 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
   useEffect(() => {
     if (needsOriginal) void ensureOriginal(item.refId);
   }, [needsOriginal, item.refId]);
+  useEffect(() => {
+    if (ref?.kind === 'video' && !ref.src) void ensureOriginal(item.refId);
+  }, [ref?.kind, ref?.src, item.refId]);
   const [loaded, setLoaded] = useState(() => !!shown && LOADED.has(shown));
   const inert = !!dimmed || phase === 'exit';
   const lifted = selected && dragging;
@@ -187,6 +190,21 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
             <span className="block__caption-title">{ref.title}</span>
             <span className="block__caption-source">{ref.source}</span>
           </div>
+        )}
+        {ref.kind === 'video' && ref.src && !plain && (
+          <video className="block__img is-loaded" src={ref.src} muted playsInline preload="metadata" aria-hidden="true" />
+        )}
+        {ref.kind === 'video' && !ref.src && (
+          <div className="block__link">
+            <Video className="block__link-icon" size={18} aria-hidden="true" />
+            <div className="block__link-text">
+              <div className="block__link-title">{ref.title}</div>
+              <div className="block__link-source">Video · {ref.source}</div>
+            </div>
+          </div>
+        )}
+        {ref.kind === 'video' && ref.src && !plain && (
+          <div className="block__caption"><span className="block__caption-title">{ref.title}</span><span className="block__caption-source">Video · {ref.source}</span></div>
         )}
         {ref.kind === 'note' && editing && ref.userAdded && <NoteEditor reference={ref} onDone={() => onEditDone?.()} />}
         {ref.kind === 'note' && !(editing && ref.userAdded) && (

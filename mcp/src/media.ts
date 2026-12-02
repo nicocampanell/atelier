@@ -1,9 +1,12 @@
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 
+type MediaError = { status: "missing" | "unsupported" | "unavailable" | "too_large"; reason: string; httpStatus?: number };
+type Download = { status: "available"; mimeType: string; bytes: Buffer } | MediaError;
 export type ImageResult =
   | { status: "available"; mimeType: string; data: string }
-  | { status: "missing" | "unsupported" | "unavailable" | "too_large"; reason: string; httpStatus?: number };
+  | MediaError;
 
 function imageType(bytes: Uint8Array): string | null {
   if (bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b)) return "image/png";
@@ -13,19 +16,20 @@ function imageType(bytes: Uint8Array): string | null {
   return null;
 }
 
-async function readImage(response: Response): Promise<ImageResult> {
-  if (!response.ok) return { status: "unavailable", reason: `Image request failed (${response.status}).`, httpStatus: response.status };
+async function readMedia(response: Response, types: string[], limit: number, label: "image" | "video"): Promise<Download> {
+  if (!response.ok) return { status: "unavailable", reason: `Could not download the ${label} (${response.status}).`, httpStatus: response.status };
   const type = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-  if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type)) {
+  if (!types.includes(type)) {
     await response.body?.cancel();
-    return { status: "unsupported", reason: "The asset is not a supported image." };
+    return { status: "unsupported", reason: `The asset is not a supported ${label}.` };
   }
+  const tooLarge = { status: "too_large", reason: `The ${label} exceeds the ${limit / 1024 / 1024} MiB inspection limit.` } as const;
   const size = Number(response.headers.get("content-length"));
-  if (Number.isFinite(size) && size > MAX_IMAGE_BYTES) {
+  if (size > limit) {
     await response.body?.cancel();
-    return { status: "too_large", reason: "The image exceeds the 20 MiB inspection limit." };
+    return tooLarge;
   }
-  if (!response.body) return { status: "unavailable", reason: "The image response was empty." };
+  if (!response.body) return { status: "unavailable", reason: `The ${label} response was empty.` };
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -34,38 +38,36 @@ async function readImage(response: Response): Promise<ImageResult> {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.length;
-      if (total > MAX_IMAGE_BYTES) {
+      if (total > limit) {
         await reader.cancel();
-        return { status: "too_large", reason: "The image exceeds the 20 MiB inspection limit." };
+        return tooLarge;
       }
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
-  const bytes = Buffer.concat(chunks);
-  const detected = imageType(bytes);
-  if (!detected || detected !== type) return { status: "unsupported", reason: "Image bytes do not match the declared media type." };
-  return { status: "available", mimeType: detected, data: bytes.toString("base64") };
+  return { status: "available", mimeType: type, bytes: Buffer.concat(chunks, total) };
 }
 
 /** Only resolve Atelier-owned asset paths and the configured Supabase signed storage target. */
-export async function inspectImage(previewUrl: string | null, saveId: string, apiUrl: string, supabaseUrl: string, token: string): Promise<ImageResult> {
-  if (!previewUrl) return { status: "missing", reason: "This save has no preview image." };
+async function download(url: string, apiUrl: string, supabaseUrl: string, token: string, media: { types: string[]; limit: number; label: "image" | "video"; previewFallback?: string }): Promise<Download> {
+  const { types, limit, label, previewFallback } = media;
   let asset: URL;
   let api: URL;
   let storage: URL;
   try {
     api = new URL(apiUrl);
     storage = new URL(supabaseUrl);
-    asset = new URL(previewUrl, api);
+    asset = new URL(url, api);
   } catch {
-    return { status: "unsupported", reason: "The preview URL is invalid." };
+    return { status: "unsupported", reason: `The ${label} URL is invalid.` };
   }
   const isInternalAsset = asset.origin === api.origin && /^\/api\/assets\/[^/]+$/.test(asset.pathname) && !asset.search && !asset.hash && !asset.username && !asset.password;
   if (!isInternalAsset) {
+    if (!previewFallback) return { status: "unsupported", reason: "The video URL does not point to an Atelier asset." };
     // The API resolves the save under the user's identity and applies its own safe-fetch policy.
-    asset = new URL(`/api/saves/${encodeURIComponent(saveId)}/preview`, api);
+    asset = new URL(previewFallback, api);
   }
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -73,8 +75,8 @@ export async function inspectImage(previewUrl: string | null, saveId: string, ap
     if (response.status === 404 && !isInternalAsset) {
       return { status: "unavailable", reason: "The preview is missing or this Atelier API does not support saved preview retrieval yet." };
     }
-    if (response.status === 413) return { status: "too_large", reason: "The image exceeds the Atelier preview size limit." };
-    if (response.status === 415) return { status: "unsupported", reason: "The preview is not a supported image." };
+    if (response.status === 413) return { status: "too_large", reason: `The ${label} exceeds the Atelier size limit.` };
+    if (response.status === 415) return { status: "unsupported", reason: `The asset is not a supported ${label}.` };
     if (response.status >= 300 && response.status < 400) {
       if (!isInternalAsset) return { status: "unavailable", reason: "The Atelier preview endpoint returned an unexpected redirect." };
       const location = response.headers.get("location");
@@ -84,10 +86,31 @@ export async function inspectImage(previewUrl: string | null, saveId: string, ap
         return { status: "unavailable", reason: "The asset redirect did not point to the configured Supabase Storage." };
       }
       const downloaded = await fetch(target, { redirect: "manual", signal });
-      return await readImage(downloaded);
+      return await readMedia(downloaded, types, limit, label);
     }
-    return await readImage(response);
+    return await readMedia(response, types, limit, label);
   } catch {
-    return { status: "unavailable", reason: "Could not retrieve the image from Atelier Storage." };
+    return { status: "unavailable", reason: `Could not retrieve the ${label} from Atelier Storage.` };
   }
+}
+
+export async function inspectImage(previewUrl: string | null, saveId: string, apiUrl: string, supabaseUrl: string, token: string): Promise<ImageResult> {
+  if (!previewUrl) return { status: "missing", reason: "This save has no preview image." };
+  const image = await download(previewUrl, apiUrl, supabaseUrl, token, {
+    types: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+    limit: MAX_IMAGE_BYTES,
+    label: "image",
+    previewFallback: `/api/saves/${encodeURIComponent(saveId)}/preview`,
+  });
+  if (image.status !== "available") return image;
+  if (imageType(image.bytes) !== image.mimeType) return { status: "unsupported", reason: "Image bytes do not match the declared media type." };
+  return { status: "available", mimeType: image.mimeType, data: image.bytes.toString("base64") };
+}
+
+export function downloadVideo(assetUrl: string | undefined, mediaType: string | undefined, apiUrl: string, supabaseUrl: string, token: string): Promise<Download> {
+  if (!assetUrl) return Promise.resolve({ status: "missing", reason: "This save has no video asset." });
+  if (mediaType !== "video/mp4" && mediaType !== "video/webm") {
+    return Promise.resolve({ status: "unsupported", reason: "The asset is not MP4 or WebM." });
+  }
+  return download(assetUrl, apiUrl, supabaseUrl, token, { types: [mediaType], limit: MAX_VIDEO_BYTES, label: "video" });
 }

@@ -21,10 +21,10 @@ inputs:
     type: enum
     values: [visual, notes-only]
     default: visual
-    description: Use saved images, or explicitly build from a hosted board's notes
+    description: Use saved images or video frames, or explicitly build from a hosted board's notes
   intent:
     type: string
-    description: Which detail each save supplies, and ordered screenshot timestamps for motion
+    description: Which detail each save supplies, with optional video timestamps for motion
 
 outputs:
   implementation: { type: string }

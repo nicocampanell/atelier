@@ -6,7 +6,7 @@ import type { SaveKind } from "@/lib/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const KINDS: SaveKind[] = ["url", "image", "file", "note"];
+const KINDS: SaveKind[] = ["url", "image", "file", "note", "video"];
 const MAX_Q = 500;
 
 export async function GET(req: Request) {

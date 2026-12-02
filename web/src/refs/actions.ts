@@ -2,7 +2,7 @@
 
 import { deleteSave } from '../api/client';
 import type { Reference } from '../types';
-import type { AddResult } from './contracts';
+import { MAX_IMAGE_BYTES, VIDEO_TYPES, type AddResult } from './contracts';
 import { cancelServerDeleting, markServerDeleting, syncRef } from './backend';
 import { blobStore } from './idb';
 import { blockSize, processImage, validateImageFile } from './image';
@@ -111,6 +111,46 @@ async function runImageJob(id: string, raw: Blob, storeRaw: boolean): Promise<vo
     processing.delete(id);
   }
   void syncRef(id);
+}
+
+/** Keep the original bytes for playback and upload without transcoding. */
+export function addVideoFile(file: File): AddResult {
+  if (!VIDEO_TYPES.includes(file.type as (typeof VIDEO_TYPES)[number])) {
+    return { ok: false, error: `“${file.name}” isn't a supported video (MP4 or WebM).` };
+  }
+  if (!file.size) return { ok: false, error: `“${file.name}” is empty.` };
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: `“${file.name}” is larger than 25 MB.` };
+  const ref: Reference = {
+    id: newUserId(), kind: 'video', title: stripExtension(file.name) || 'Untitled video',
+    source: 'Upload', tags: ['added'], color: PLACEHOLDER_COLOR, w: 240, h: 180,
+    status: 'saving', sync: 'local', userAdded: true,
+  };
+  refsInternal.add(ref);
+  void runVideoJob(ref.id, file);
+  return { ok: true, ref };
+}
+
+async function runVideoJob(id: string, file: Blob): Promise<void> {
+  if (processing.has(id)) return;
+  processing.add(id);
+  try {
+    const kept = await blobStore.put(id, 'orig', file);
+    if (!refsInternal.getAny(id)) {
+      void blobStore.delete(id);
+      return;
+    }
+    if (kept) refsInternal.setHasBlob(id, true);
+    const src = URL.createObjectURL(file);
+    if (!refsInternal.update(id, { src, status: 'ready', error: kept ? undefined : SESSION_ONLY })) {
+      URL.revokeObjectURL(src);
+      return;
+    }
+    void syncRef(id);
+  } catch {
+    refsInternal.update(id, { status: 'failed', error: "Couldn't save this video. Try uploading it again." });
+  } finally {
+    processing.delete(id);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -230,6 +270,16 @@ export function retry(id: string): void {
         }
         if (!refsInternal.update(id, { status: 'saving', error: undefined })) return;
         await runImageJob(id, blob, false);
+      })();
+    } else if (ref.kind === 'video') {
+      void (async () => {
+        const blob = await blobStore.get(id, 'orig');
+        if (!blob) {
+          refsInternal.update(id, { error: OUT_OF_BLOB });
+          return;
+        }
+        if (!refsInternal.update(id, { status: 'saving', error: undefined })) return;
+        await runVideoJob(id, blob);
       })();
     } else if (ref.kind === 'link') {
       refsInternal.update(id, { status: 'saving', error: undefined });

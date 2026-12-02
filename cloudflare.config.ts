@@ -26,6 +26,7 @@ export default defineConfig({
       SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
       ATELIER_OWNER_EMAIL: bindings.secret(),
       TYPESAFE_API_KEY: bindings.secret(),
+      VOYAGE_API_KEY: bindings.secret(),
       CRON_SECRET: bindings.secret(),
       ATELIER_ALLOWED_ORIGINS: bindings.secret(),
     },

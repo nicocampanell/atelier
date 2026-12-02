@@ -7,7 +7,7 @@ export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const BUCKET = "atelier-assets";
 
 export interface Sniffed {
-  kind: "image" | "file";
+  kind: "image" | "file" | "video";
   mediaType: string;
   text: string | null;
 }
@@ -28,6 +28,34 @@ export function sniffUpload(b: Uint8Array): Sniffed | null {
     return { kind: "image", mediaType: "image/webp", text: null };
   }
   if (startsWith(b, [0x25, 0x50, 0x44, 0x46, 0x2d])) return { kind: "file", mediaType: "application/pdf", text: null };
+
+  // ISO base media files identify their format in the initial ftyp box.
+  if (b.length >= 16 && startsWith(b, [0x66, 0x74, 0x79, 0x70], 4)) {
+    const boxSize = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0);
+    const brand = String.fromCharCode(...b.subarray(8, 12));
+    if (boxSize >= 16 && boxSize <= b.length && ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "MSNV", "dash"].includes(brand)) {
+      return { kind: "video", mediaType: "video/mp4", text: null };
+    }
+    return null;
+  }
+  // WebM is an EBML container whose header declares the webm document type.
+  if (startsWith(b, [0x1a, 0x45, 0xdf, 0xa3]) && b.length >= 5) {
+    const first = b[4];
+    let width = 1;
+    while (width <= 8 && !(first & (0x80 >> (width - 1)))) width++;
+    if (width <= 4 && b.length >= 4 + width) {
+      let size = first & (0xff >> width);
+      for (let i = 1; i < width; i++) size = size * 256 + b[4 + i];
+      const end = 4 + width + size;
+      const type = [0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d];
+      if (end <= b.length && end <= 1024) {
+        for (let i = 4 + width; i + type.length <= end; i++) {
+          if (startsWith(b, type, i)) return { kind: "video", mediaType: "video/webm", text: null };
+        }
+      }
+    }
+    return null;
+  }
 
   // Plain text: valid UTF-8, no NUL bytes, and not markup that browsers would render.
   if (b.includes(0)) return null;

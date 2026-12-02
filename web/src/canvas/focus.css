@@ -50,6 +50,8 @@
   height: 100%;
 }
 .focus__img { object-fit: cover; }
+.focus__video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.focus__video-status { margin: 24px; color: var(--text); }
 .focus__media:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
 
 .focus__card-title {

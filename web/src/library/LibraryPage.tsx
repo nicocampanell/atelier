@@ -10,9 +10,10 @@ import {
   type DragEvent,
   type KeyboardEvent as RKeyboardEvent,
 } from 'react';
-import { Check, ExternalLink, FileText, Link as LinkIcon, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, ExternalLink, FileText, Link as LinkIcon, Play, Plus, Search, Trash2, Video, X } from 'lucide-react';
+import { FocusView } from '../canvas/FocusView';
 import { useReferences } from '../refs/store';
-import { filterReferences, tagCounts } from '../search/SearchBar';
+import { filterReferences, tagCounts, useSearchMatches } from '../search/SearchBar';
 import { StatusOverlay } from '../add/StatusOverlay';
 import { retry } from '../refs/actions';
 import { useFileDrop } from '../add/useFileDrop';
@@ -27,6 +28,7 @@ const VIEW_KEY = 'atelier.library.view.v1';
 const KINDS: { id: KindFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'image', label: 'Images' },
+  { id: 'video', label: 'Videos' },
   { id: 'note', label: 'Notes' },
   { id: 'link', label: 'Links' },
 ];
@@ -294,18 +296,19 @@ interface ItemProps {
   onBoards: BoardMeta[];
   onOpenBoard: (id: string) => void;
   onDelete: (id: string) => void;
+  onPlay: (id: string) => void;
 }
 
 /** Cards re-render only when their own reference, board badges or menu inputs change. */
 const sameItem = (a: ItemProps, b: ItemProps) =>
   a.reference === b.reference && a.index === b.index && a.actions === b.actions && a.onOpenBoard === b.onOpenBoard &&
-  a.onDelete === b.onDelete && sameBoards(a.boards, b.boards) && sameBoards(a.onBoards, b.onBoards);
+  a.onDelete === b.onDelete && a.onPlay === b.onPlay && sameBoards(a.boards, b.boards) && sameBoards(a.onBoards, b.onBoards);
 
 /** Cards past this index are off-screen on load: skip the staggered entrance (and keep their index prop stable). */
 const ANIMATED = 40;
 const enter = (index: number) => (index < ANIMATED ? { animationDelay: `${Math.min(index * 20, 300)}ms` } : { animation: 'none' });
 
-const Card = memo(function Card({ reference: r, index, actions, boards, onBoards, onOpenBoard, onDelete }: ItemProps) {
+const Card = memo(function Card({ reference: r, index, actions, boards, onBoards, onOpenBoard, onDelete, onPlay }: ItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <article
@@ -330,6 +333,10 @@ const Card = memo(function Card({ reference: r, index, actions, boards, onBoards
           />
         ) : r.kind === 'image' ? (
           <div className="lib-img" style={{ aspectRatio: `${r.w} / ${r.h}`, background: r.color }} />
+        ) : r.kind === 'video' ? (
+          <button type="button" className="lib-mini lib-mini-link lib-video-button" style={{ aspectRatio: `${r.w} / ${r.h}` }} onClick={() => onPlay(r.id)} aria-label={`Play ${r.title}`}>
+            <Play size={20} aria-hidden="true" /><span>Play video</span>
+          </button>
         ) : r.kind === 'note' ? (
           <div className="lib-mini lib-mini-note">
             <FileText size={16} aria-hidden="true" className="lib-mini-icon" />
@@ -391,7 +398,7 @@ function AddMenuTracked(props: React.ComponentProps<typeof AddMenu> & { onOpenCh
   );
 }
 
-const Row = memo(function Row({ reference: r, index, actions, boards, onBoards, onOpenBoard, onDelete }: ItemProps) {
+const Row = memo(function Row({ reference: r, index, actions, boards, onBoards, onOpenBoard, onDelete, onPlay }: ItemProps) {
   return (
     <article
       className="lib-row"
@@ -403,6 +410,8 @@ const Row = memo(function Row({ reference: r, index, actions, boards, onBoards, 
       <div className="lib-thumb" style={r.kind === 'image' ? { background: r.color } : undefined}>
         {r.kind === 'image' && (r.thumbSrc ?? r.src) ? (
           <img src={r.thumbSrc ?? r.src} alt="" loading="lazy" decoding="async" draggable={false} width={48} height={48} />
+        ) : r.kind === 'video' ? (
+          <Video size={20} aria-hidden="true" />
         ) : r.kind === 'note' ? (
           <FileText size={20} aria-hidden="true" />
         ) : (
@@ -423,6 +432,7 @@ const Row = memo(function Row({ reference: r, index, actions, boards, onBoards, 
       </div>
       <BoardBadges boards={onBoards} />
       <div className="lib-row-actions">
+        {r.kind === 'video' && <button type="button" className="lib-pill-btn lib-pill-icon" onClick={() => onPlay(r.id)} aria-label={`Play ${r.title}`} title="Play video"><Play size={14} aria-hidden="true" /></button>}
         <SourceLink source={r.url ?? r.source} />
         <AddMenu reference={r} actions={actions} boards={boards} onBoards={onBoards} onOpenBoard={onOpenBoard} onDelete={onDelete} />
       </div>
@@ -470,6 +480,9 @@ export function LibraryPage({
   const [kind, setKind] = useState<KindFilter>('all');
   const [tags, setTags] = useState<string[]>([]);
   const [boardId, setBoardId] = useState('');
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const onPlay = useCallback((id: string) => setPlayingId(id), []);
+  const playing = list.find((r) => r.id === playingId);
   // The store (and App's callbacks) change identity often; memoized cards get stable wrappers over the latest ones.
   const latest = useRef({ store, openBoard, deleteRef });
   useEffect(() => {
@@ -495,6 +508,7 @@ export function LibraryPage({
   }, [store]);
   // Typing stays instant; the 1000+ card grid catches up at lower priority.
   const deferredQuery = useDeferredValue(query);
+  const serverIds = useSearchMatches(deferredQuery, kind === 'all' ? undefined : kind);
 
   const setView = (v: View) => {
     setViewState(v);
@@ -507,10 +521,10 @@ export function LibraryPage({
 
   const results = useMemo(
     () =>
-      filterReferences(deferredQuery, tags, list).filter(
+      filterReferences(deferredQuery, tags, list, serverIds).filter(
         (r) => (kind === 'all' || r.kind === kind) && (!boardId || boardsOf.get(r.id)?.some((b) => b.id === boardId)),
       ),
-    [deferredQuery, tags, list, kind, boardId, boardsOf],
+    [deferredQuery, tags, list, serverIds, kind, boardId, boardsOf],
   );
   const filtered = query.trim() !== '' || kind !== 'all' || tags.length > 0 || boardId !== '';
   const clear = () => {
@@ -636,16 +650,17 @@ export function LibraryPage({
       ) : view === 'grid' ? (
         <div className="lib-grid">
           {results.map((r, i) => (
-            <Card key={r.id} reference={r} index={Math.min(i, ANIMATED)} actions={actions} boards={store.boards} onBoards={boardsOf.get(r.id) ?? NO_BOARDS} onOpenBoard={onOpenBoard} onDelete={onDelete} />
+            <Card key={r.id} reference={r} index={Math.min(i, ANIMATED)} actions={actions} boards={store.boards} onBoards={boardsOf.get(r.id) ?? NO_BOARDS} onOpenBoard={onOpenBoard} onDelete={onDelete} onPlay={onPlay} />
           ))}
         </div>
       ) : (
         <div className="lib-list">
           {results.map((r, i) => (
-            <Row key={r.id} reference={r} index={Math.min(i, ANIMATED)} actions={actions} boards={store.boards} onBoards={boardsOf.get(r.id) ?? NO_BOARDS} onOpenBoard={onOpenBoard} onDelete={onDelete} />
+            <Row key={r.id} reference={r} index={Math.min(i, ANIMATED)} actions={actions} boards={store.boards} onBoards={boardsOf.get(r.id) ?? NO_BOARDS} onOpenBoard={onOpenBoard} onDelete={onDelete} onPlay={onPlay} />
           ))}
         </div>
       )}
+      {playing && <FocusView items={[{ id: playing.id, refId: playing.id, x: 0, y: 0, w: playing.w, h: playing.h, z: 0 }]} startId={playing.id} origin={null} onClose={() => setPlayingId(null)} />}
     </main>
   );
 }

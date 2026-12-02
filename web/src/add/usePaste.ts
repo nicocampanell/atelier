@@ -16,7 +16,7 @@ interface Handlers {
   onLink(url: string): void;
 }
 
-/** Window paste: images and URLs are added; other text is left alone. Ignored in inputs and dialogs. */
+/** Window paste: media and URLs are added; other text is left alone. Ignored in inputs and dialogs. */
 export function usePaste(handlers: Handlers) {
   const ref = useRef(handlers);
   useEffect(() => {
@@ -28,10 +28,10 @@ export function usePaste(handlers: Handlers) {
       if (isEditable(e.target) || document.querySelector('[aria-modal="true"]')) return;
       const data = e.clipboardData;
       if (!data) return;
-      let files = Array.from(data.files).filter((f) => f.type.startsWith('image/'));
+      let files = Array.from(data.files).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
       if (!files.length) {
         files = Array.from(data.items)
-          .filter((i) => i.kind === 'file' && i.type.startsWith('image/'))
+          .filter((i) => i.kind === 'file' && (i.type.startsWith('image/') || i.type.startsWith('video/')))
           .flatMap((i) => i.getAsFile() ?? []);
       }
       if (files.length) {

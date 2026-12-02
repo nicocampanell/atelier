@@ -7,9 +7,9 @@ for (const name of [".env.local", ".env"]) {
   const path = resolve(import.meta.dirname, name);
   if (!existsSync(path)) continue;
   for (const line of readFileSync(path, "utf8").split("\n")) {
-    const m = /^(WXT_[A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (!m || process.env[m[1]]) continue;
-    process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    const [, key, value] = /^(WXT_[A-Z0-9_]+)=(.*)$/.exec(line.trim()) ?? [];
+    if (!key || value === undefined || process.env[key]) continue;
+    process.env[key] = value.replace(/^["']|["']$/g, "");
   }
 }
 
@@ -50,7 +50,7 @@ export default defineConfig({
   }),
   manifest: {
     name: "Atelier",
-    description: "Save pages, images and screenshots into your Atelier projects.",
+    description: "Save pages, images, videos and screenshots into your Atelier projects.",
     permissions: ["storage", "activeTab", "contextMenus", "scripting"],
     host_permissions: [
       "http://localhost:3000/*",

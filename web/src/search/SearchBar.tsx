@@ -10,12 +10,12 @@ import {
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { Link as LinkIcon, Plus, Search, X } from 'lucide-react';
+import { Link as LinkIcon, Plus, Search, Video, X } from 'lucide-react';
 import { refsStore, useReferences } from '../refs/store';
-import { searchSaves } from '../api/client';
+import { searchSaves, type SaveKind } from '../api/client';
 import { useBackendStatus } from '../refs/backend';
 import { StatusOverlay } from '../add/StatusOverlay';
-import { REF_DRAG_MIME, type Reference } from '../types';
+import { REF_DRAG_MIME, type Reference, type ReferenceKind } from '../types';
 import { useRecentSearches } from './useRecentSearches';
 import { useRecentlyViewed } from './useRecentlyViewed';
 import './search.css';
@@ -38,14 +38,51 @@ const haystack = (r: Reference) => {
   return text;
 };
 
-/** Every reference whose text contains all query words and that carries every selected tag. */
-export function filterReferences(query: string, tags: string[], list: readonly Reference[] = refsStore.getSnapshot().list): Reference[] {
+/** Ranked server matches followed by local word matches, with the selected tags applied to both. */
+export function filterReferences(
+  query: string,
+  tags: string[],
+  list: readonly Reference[] = refsStore.getSnapshot().list,
+  serverIds?: readonly string[],
+): Reference[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return list.filter((r) => {
-    if (tags.some((t) => !r.tags.includes(t))) return false;
+  const eligible = tags.length ? list.filter((ref) => tags.every((tag) => ref.tags.includes(tag))) : list;
+  const byServerId = new Map(serverIds?.length ? eligible.filter((r) => r.serverId).map((r) => [r.serverId, r]) : []);
+  const ranked = serverIds?.flatMap((id) => {
+    const ref = byServerId.get(id);
+    return ref ? [ref] : [];
+  }) ?? [];
+  const rankedRefs = new Set(ranked);
+  const local = eligible.filter((r) => {
+    if (rankedRefs.has(r)) return false;
     const hay = haystack(r);
     return words.every((w) => hay.includes(w));
   });
+  return [...ranked, ...local];
+}
+
+const SEARCH_KINDS: Record<ReferenceKind, SaveKind[]> = {
+  image: ['image'],
+  link: ['url', 'file'],
+  note: ['note'],
+  video: ['video'],
+};
+
+export function useSearchMatches(query: string, kind?: ReferenceKind) {
+  const q = query.trim();
+  const backendStatus = useBackendStatus();
+  const [matches, setMatches] = useState<{ query: string; kind?: ReferenceKind; ids: string[] }>();
+  useEffect(() => {
+    if (!q || backendStatus !== 'connected') return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void searchSaves(q, kind ? SEARCH_KINDS[kind] : undefined).then((data) => {
+        if (live) setMatches({ query: q, kind, ids: [...data.hits, ...data.weaker].map((hit) => hit.save.id) });
+      }).catch(() => {});
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [q, kind, backendStatus]);
+  return backendStatus === 'connected' && q && matches?.query === q && matches.kind === kind ? matches.ids : undefined;
 }
 
 /** Beyond the measured video: a subtle top-to-bottom clip reveal of the panel. Set to false to drop it. */
@@ -75,15 +112,6 @@ export function SearchBar({
   const [phase, setPhase] = useState<Phase>('opening');
   const [landed, setLanded] = useState(false);
   const [query, setQuery] = useState('');
-  const [serverMatches, setServerMatches] = useState<{ query: string; ids: string[] } | null>(null);
-  const backendStatus = useBackendStatus();
-  useEffect(() => {
-    const q = query.trim();
-    if (!q || backendStatus !== 'connected') return;
-    let live = true;
-    const timer = window.setTimeout(() => { void searchSaves(q).then((data) => { if (live) setServerMatches({ query: q, ids: [...data.hits, ...data.weaker].map((hit) => hit.save.id) }); }).catch(() => {}); }, 250);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query, backendStatus]);
   const [tags, setTags] = useState<string[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -205,15 +233,11 @@ export function SearchBar({
   const filtersActive = query.trim() !== '' || tags.length > 0;
   // Typing stays instant; the (1000+ tile) result list catches up at lower priority.
   const deferredQuery = useDeferredValue(query);
-
-  const results = useMemo(() => {
-    const local = filterReferences(deferredQuery, tags, list);
-    if (serverMatches?.query !== deferredQuery.trim()) return local;
-    // Server hits follow the server's ranking, not library order.
-    const rank = new Map(serverMatches.ids.map((id, i) => [id, i]));
-    const server = list.filter((r) => r.serverId && rank.has(r.serverId) && !local.includes(r) && tags.every((tag) => r.tags.includes(tag)));
-    return [...local, ...server.sort((a, b) => rank.get(a.serverId!)! - rank.get(b.serverId!)!)];
-  }, [deferredQuery, tags, list, serverMatches]);
+  const serverIds = useSearchMatches(deferredQuery);
+  const results = useMemo(
+    () => filterReferences(deferredQuery, tags, list, serverIds),
+    [deferredQuery, tags, list, serverIds],
+  );
 
   const viewed = useMemo(
     () => viewedIds.map((id) => byId[id]).filter((r): r is Reference => Boolean(r)),
@@ -658,6 +682,8 @@ const Tile = memo(function Tile({
           />
         ) : r.kind === 'image' ? (
           <div className="sr-thumb sr-thumb--ph" style={{ aspectRatio: `${r.w} / ${r.h}`, background: r.color }} />
+        ) : r.kind === 'video' ? (
+          <div className="sr-card sr-card-link"><Video size={16} aria-hidden="true" className="sr-card-icon" /><p className="sr-card-title">{r.title}</p><p className="sr-card-source">Video · {r.source}</p></div>
         ) : r.kind === 'note' ? (
           <div className="sr-card sr-card-note">
             <p className="sr-card-title">{r.title}</p>

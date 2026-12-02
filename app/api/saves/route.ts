@@ -106,7 +106,14 @@ async function handleUpload(req: Request, userId: string, key: string | null): P
 
   const sniffed = sniffUpload(bytes);
   if (!sniffed) {
-    throw new ApiError(415, "unsupported_type", "That file type isn't supported. Use PNG, JPEG, GIF, WebP, PDF or plain text.");
+    throw new ApiError(415, "unsupported_type", "That file type isn't supported. Use PNG, JPEG, GIF, WebP, MP4, WebM, PDF or plain text.");
+  }
+  const expectedKind = form.get("expectedKind");
+  if (expectedKind !== null && expectedKind !== "video") {
+    throw new ApiError(400, "bad_request", "expectedKind must be video when provided.");
+  }
+  if (expectedKind === "video" && sniffed.kind !== "video") {
+    throw new ApiError(415, "unsupported_type", "That file is not a supported video. Use MP4 or WebM.");
   }
 
   const projectId = parseProjectId(form.get("projectId"));

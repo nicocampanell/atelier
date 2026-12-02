@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Link as LinkIcon } from 'lucide-react';
+import { Link as LinkIcon, Video } from 'lucide-react';
 import type { BoardItem } from '../types';
 import { useReference } from '../refs/store';
 import { previewLayout } from './geometry';
@@ -18,6 +18,7 @@ function Mini({ item }: { item: BoardItem }) {
       style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z, background: pictured ? ref.color : undefined }}
     >
       {pictured && src && <img className="mini__img" src={src} alt="" draggable={false} loading="eager" decoding="async" />}
+      {ref.kind === 'video' && <div className="block__link"><Video size={14} aria-hidden="true" /><div className="block__link-title">{ref.title}</div></div>}
       {ref.kind === 'note' && (
         <div className="block__note">
           <div className="block__note-title">{ref.title}</div>

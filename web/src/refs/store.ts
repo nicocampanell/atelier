@@ -133,7 +133,7 @@ function schedulePersist(): void {
   persistTimer = setTimeout(persistNow, PERSIST_DEBOUNCE_MS);
 }
 
-const KINDS: readonly ReferenceKind[] = ['image', 'note', 'link'];
+const KINDS: readonly ReferenceKind[] = ['image', 'video', 'note', 'link'];
 const STATUSES: readonly ReferenceStatus[] = ['saving', 'ready', 'failed'];
 const SYNCS: readonly SyncState[] = ['local', 'syncing', 'synced', 'failed'];
 const str = (v: unknown): v is string => typeof v === 'string';
@@ -171,10 +171,10 @@ export function parseStoredRef(v: unknown): { ref: Reference; hasBlob: boolean }
 
   if (ref.status === 'saving') {
     ref.status = 'failed';
-    ref.error = kind === 'image' && !hasBlob ? `${INTERRUPTED_ERROR} Upload it again.` : INTERRUPTED_ERROR;
-  } else if (kind === 'image' && ref.status === 'ready' && !hasBlob && !ref.src && !ref.serverId) {
+    ref.error = (kind === 'image' || kind === 'video') && !hasBlob ? `${INTERRUPTED_ERROR} Upload it again.` : INTERRUPTED_ERROR;
+  } else if ((kind === 'image' || kind === 'video') && ref.status === 'ready' && !hasBlob && !ref.src && !ref.serverId) {
     ref.status = 'failed';
-    ref.error = LOST_BLOB_ERROR;
+    ref.error = kind === 'video' ? "This video wasn't kept after the session ended. Upload it again." : LOST_BLOB_ERROR;
   }
   if (ref.sync === 'syncing') {
     ref.sync = 'failed';
@@ -288,7 +288,7 @@ const originals = new Map<string, Promise<string | undefined>>();
  */
 export function ensureOriginal(id: string): Promise<string | undefined> {
   const ref = refsInternal.getAny(id) ?? refsStore.get(id);
-  if (!ref || ref.src || !ref.userAdded || ref.kind !== 'image' || !blobIds.has(id)) return Promise.resolve(ref?.src);
+  if (!ref || ref.src || !ref.userAdded || (ref.kind !== 'image' && ref.kind !== 'video') || !blobIds.has(id)) return Promise.resolve(ref?.src);
   let p = originals.get(id);
   if (!p) {
     p = blobStore

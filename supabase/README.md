@@ -7,6 +7,7 @@
 3. Paste and run, in order:
    - `supabase/migrations/20261119_init.sql` (schema + RLS + storage bucket)
    - `supabase/migrations/20261119_search_segments.sql` (FTS RPC used by `/api/search`)
+   - `supabase/migrations/20261202_visual_search.sql` (visual embeddings and search RPC)
 
 ## Option 2: Supabase CLI
 

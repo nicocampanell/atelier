@@ -47,6 +47,7 @@ export type AddResult = { ok: true; ref: Reference } | { ok: false; error: strin
 
 /** Accepted image MIME types and the size cap (bytes). */
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'] as const;
+export const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 /*

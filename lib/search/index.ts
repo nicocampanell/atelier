@@ -7,7 +7,7 @@ import { tagSearchText } from "./tags";
 import { db, sbError } from "../db";
 import type { Save, SaveKind, SearchHit, SearchResponse, SaveStatus } from "../types";
 import { chunkText } from "./chunk";
-import { embed, isSemanticEnabled } from "./embed";
+import { embed, embedVisual, isSemanticEnabled, isVisualSearchEnabled } from "./embed";
 import { coverage, cosine, hybridScore, isIdLike, queryTerms, rankHybrid, splitWeaker, zGate } from "./score";
 
 export interface IndexableDoc {
@@ -154,6 +154,38 @@ export async function search(
   if (kwErr) sbError(kwErr);
   for (const r of (kwRows ?? []) as SegRow[]) cands.set(r.id, { row: r, rank: r.rank ?? 0, meaning: 0 });
 
+  let hasVisualMatches = false;
+  if (!idLike && isVisualSearchEnabled()) {
+    const vector = await embedVisual({ text: q });
+    if (vector) {
+      try {
+        const { data, error } = await db().rpc("search_visual_saves", {
+          uid: userId,
+          query_embedding: JSON.stringify(vector),
+          kinds,
+        });
+        if (!error) {
+          semantic = true;
+          for (const match of data ?? []) {
+            hasVisualMatches = true;
+            const id = `visual:${match.save_id}`;
+            const row: SegRow = {
+              id,
+              save_id: match.save_id,
+              title: match.title,
+              text: match.tags?.length ? tagSearchText(match.tags) : null,
+              modality: "image",
+              loc_kind: "chunk",
+              loc_start: 0,
+              loc_end: null,
+            };
+            cands.set(id, { row, rank: 0, meaning: 2 * match.similarity });
+          }
+        }
+      } catch { /* Preserve keyword results if the visual RPC is unavailable. */ }
+    }
+  }
+
   // --- meaning: cosine in TypeScript, z-gated per modality ---
   if (isSemanticEnabled()) {
     let qv: number[] | null = null;
@@ -214,7 +246,7 @@ export async function search(
 
   // Jev scores a bounded, tenant-filtered set. Keyword matches are included first;
   // recent saves fill the remaining slots so meaning-only results can be found.
-  if (process.env.TYPESAFE_API_KEY?.trim()) {
+  if (!hasVisualMatches && process.env.TYPESAFE_API_KEY?.trim()) {
     let recentQ = db()
       .from("save")
       .select("id, title, description, preview_url, tags, extracted_text, created_at, kind")
@@ -371,7 +403,7 @@ export async function search(
 
   const { data: assetRows, error: asErr } = await db()
     .from("asset")
-    .select("save_id, media_type, bytes")
+    .select("id, save_id, media_type, bytes")
     .eq("user_id", userId)
     .in("save_id", ids);
   if (asErr) sbError(asErr);
@@ -387,7 +419,7 @@ export async function search(
       title: r.title,
       description: r.description,
       previewUrl: r.preview_url,
-      asset: a ? { mediaType: a.media_type, bytes: a.bytes ?? 0 } : null,
+      asset: a ? { mediaType: a.media_type, bytes: a.bytes ?? 0, ...(r.kind === "video" ? { url: `/api/assets/${a.id}` } : {}) } : null,
       status: r.status as SaveStatus,
       error: r.error,
       duplicateOf: r.duplicate_of,

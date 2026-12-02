@@ -4,8 +4,10 @@ import { db, sbError } from "./db";
 import { decodeBody, extractHtml, MAX_TEXT_CHARS } from "./extract";
 import { SafeFetchError, safeFetch } from "./fetch-safe";
 import { indexSave } from "./search/index";
+import { isVisualSearchEnabled } from "./search/embed";
 import { loadSaveImage } from "./search/image";
 import { visualTags } from "./search/tags";
+import { indexVisualSave } from "./search/visual";
 import { titleFromUrl } from "./saves";
 import type { SaveKind } from "./types";
 
@@ -148,7 +150,12 @@ async function doProcess(userId: string, saveId: string): Promise<void> {
     if (uErr) sbError(uErr);
   }
 
-  const tags = await tagsFor(userId, saveId, previewUrl);
+  const [tags] = await Promise.all([
+    tagsFor(userId, saveId, previewUrl),
+    isVisualSearchEnabled() && (previewUrl || row.kind === "image" || row.kind === "file")
+      ? indexVisualSave(db(), userId, saveId, previewUrl).catch(() => "failed")
+      : null,
+  ]);
   await indexSave(userId, saveId, { title, description, text: indexText(row, text), sourceUrl: row.source_url, kind: row.kind, tags });
 
   const { data: done, error: dErr } = await db()

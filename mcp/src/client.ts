@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import { inspectImage } from "./media.js";
+import { downloadVideo, inspectImage } from "./media.js";
+import { sampleVideo } from "./video.js";
 
 export type ApiOk<T> = { ok: true; data: T };
 export type ApiErr = { ok: false; error: { code: string; message: string } };
@@ -39,7 +40,7 @@ export interface Save {
   title: string;
   description: string | null;
   previewUrl: string | null;
-  asset: { mediaType: string; bytes: number } | null;
+  asset: { mediaType: string; bytes: number; url?: string | null } | null;
   status: string;
   error: string | null;
   duplicateOf: string | null;
@@ -193,6 +194,20 @@ export class AtelierClient {
       return inspectImage(save.previewUrl, save.id, this.cfg.apiUrl, this.cfg.supabaseUrl, renewed.access_token);
     }
     return image;
+  }
+
+  async inspectSaveVideo(save: Save, timestamps?: number[]) {
+    const download = async () => {
+      const session = await this.ensureSession();
+      return downloadVideo(save.asset?.url ?? undefined, save.asset?.mediaType, this.cfg.apiUrl, this.cfg.supabaseUrl, session.access_token);
+    };
+    let video = await download();
+    if (video.status === "unavailable" && video.httpStatus === 401) {
+      this.session = null;
+      video = await download();
+    }
+    if (video.status !== "available") return video;
+    return sampleVideo(video.bytes, video.mimeType, timestamps);
   }
 
   async getSaves(ids: string[]): Promise<Map<string, Save>> {

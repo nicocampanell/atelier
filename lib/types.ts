@@ -3,7 +3,7 @@
 // Change this file only through the orchestrator.
 
 /** What a save is. */
-export type SaveKind = "url" | "image" | "file" | "note";
+export type SaveKind = "url" | "image" | "file" | "note" | "video";
 
 /** Truthful lifecycle. "accepted" means durably stored, NOT that processing is done. */
 export type SaveStatus = "accepted" | "processing" | "ready" | "failed";
@@ -17,8 +17,8 @@ export interface Save {
   description: string | null;
   /** Preview image URL (served by the API for uploads, remote or null for links). */
   previewUrl: string | null;
-  /** Upload metadata for kind "image" | "file". */
-  asset: { mediaType: string; bytes: number } | null;
+  /** Upload metadata; video URLs require the user's bearer token. */
+  asset: { mediaType: string; bytes: number; url?: string } | null;
   status: SaveStatus;
   /** Human-readable reason when status is "failed". */
   error: string | null;
@@ -104,6 +104,7 @@ export type ApiResult<T> =
  * POST   /api/saves   multipart file=<File>, title?, sourceUrl?, projectId? -> ApiResult<SaveCreated>
  *          sourceUrl: page or image URL the upload came from (stored as Save.sourceUrl; must pass
  *          the same public-http(s) check as JSON urls, but is never fetched for uploads).
+ *          expectedKind: optionally "video" to reject uploads that are not recognized video files.
  *          projectId: place the new save on that project's board in free space to the right of
  *          existing content. Unknown/foreign projectId -> 404 "project_not_found" and NOTHING is saved.
  *          Header "Idempotency-Key: <uuid>" (optional, <=200 chars): a repeat POST with the same key

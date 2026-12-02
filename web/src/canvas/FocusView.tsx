@@ -3,12 +3,29 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
 import type { BoardItem, Reference } from '../types';
 import { ensureOriginal, useReference } from '../refs/store';
+import { ensureVideoOriginal } from '../refs/backend';
 import { focusOrder } from './focusOrder';
 import './focus.css';
 
-const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), [href], video[controls], [tabindex]:not([tabindex="-1"])';
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function VideoPlayer({ reference }: { reference: Reference }) {
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void ensureVideoOriginal(reference.id).then((src) => {
+      if (active && !src) setError('Video unavailable. Try again when connected.');
+    }).catch(() => {
+      if (active) setError('Could not load the video. Check your connection and try again.');
+    });
+    return () => { active = false; };
+  }, [reference.id]);
+  if (error) return <p role="alert" className="focus__video-status">{error}</p>;
+  if (!reference.src) return <p role="status" className="focus__video-status">Loading video…</p>;
+  return <video className="focus__video" src={reference.src} controls playsInline aria-label={reference.title} onError={() => setError('This video cannot be played in your browser.')} />;
+}
 
 /** dir 0 = first open (FLIP from the card), otherwise the direction of travel. */
 function Stage({ item, reference, dir, origin }: { item: BoardItem; reference: Reference; dir: -1 | 0 | 1; origin: DOMRect | null }) {
@@ -61,6 +78,9 @@ function Stage({ item, reference, dir, origin }: { item: BoardItem; reference: R
         )}
       </div>
     );
+  }
+  if (reference.kind === 'video') {
+    return <div ref={el} className="focus__stage" style={{ ...ar, background: reference.color }}><VideoPlayer reference={reference} /></div>;
   }
   const img = <img className="focus__img" src={src} alt={reference.kind === 'image' ? reference.title : ''} draggable={false} />;
   return (
@@ -132,6 +152,7 @@ export function FocusView({ items, startId, origin, onClose }: { items: BoardIte
       }
       return;
     }
+    if (e.target instanceof HTMLVideoElement && e.key !== 'Escape') return;
     const next = e.key === 'ArrowRight' || e.key === 'ArrowDown';
     if (next || e.key === 'ArrowLeft' || e.key === 'ArrowUp') step(next ? 1 : -1);
     else if (e.key === 'Escape') close();

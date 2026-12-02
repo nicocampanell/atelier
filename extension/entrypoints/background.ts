@@ -9,6 +9,7 @@ import type { BackgroundMessage, OverlayCommand } from "../utils/messages";
 const OVERLAY_SCRIPT = "/content-scripts/overlay.js";
 const MENU_PAGE = "atelier-save-page";
 const MENU_IMAGE = "atelier-save-image";
+const MENU_VIDEO = "atelier-save-video";
 const MENU_REGION = "atelier-save-region";
 const MENU_SETTINGS = "atelier-settings";
 
@@ -122,6 +123,21 @@ export async function handleMenuClick(info: Browser.contextMenus.OnClickData, ta
   const pageUrl = info.pageUrl ?? tab.url;
   if (id === MENU_PAGE) return void (await runTool(tab, "page"));
   if (id === MENU_REGION) return void (await runTool(tab, "region"));
+  if (id === MENU_VIDEO && isWebUrl(pageUrl)) {
+    const videoUrl = info.srcUrl ?? "";
+    if (isWebUrl(videoUrl)) {
+      const media = new URL(videoUrl);
+      // activeTab covers the tab's origin. Request a CDN origin only on this explicit menu click.
+      if (media.origin !== new URL(tab.url ?? pageUrl).origin) {
+        await browser.permissions.request({ origins: [`${media.origin}/*`] }).catch(() => false);
+      }
+    }
+    await capture(
+      { type: "atelier.capture", request: { kind: "video", videoUrl, pageUrl, title: tab.title }, origin: { type: "menu" } },
+      ctx,
+    );
+    return;
+  }
   if (id === MENU_IMAGE && info.srcUrl && isWebUrl(info.srcUrl) && isWebUrl(pageUrl)) {
     await capture(
       { type: "atelier.capture", request: { kind: "image", imageUrl: info.srcUrl, pageUrl, title: tab.title }, origin: { type: "menu" } },
@@ -142,6 +158,7 @@ function createMenus() {
   void browser.contextMenus.removeAll().then(() => {
     browser.contextMenus.create({ id: MENU_PAGE, title: "Save page to Atelier", contexts: ["page", "selection"] });
     browser.contextMenus.create({ id: MENU_IMAGE, title: "Save image to Atelier", contexts: ["image"] });
+    browser.contextMenus.create({ id: MENU_VIDEO, title: "Save video to Atelier", contexts: ["video"] });
     browser.contextMenus.create({ id: MENU_REGION, title: "Save region to Atelier", contexts: ["page", "selection", "image"] });
     browser.contextMenus.create({ id: MENU_SETTINGS, title: "Choose project…", contexts: ["action"] });
   });

@@ -18,27 +18,47 @@ export function prepareJevImage(bytes: Uint8Array): Uint8Array | null {
 }
 
 const LOCAL_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+type ImageSource = { storagePath: string | null; mediaType: string | null; bytes: number | null; previewUrl: string | null };
+
+export function visualMediaType(bytes: Uint8Array): string | null {
+  const format = jevFormat(bytes);
+  if (format) return format === "jpg" ? "image/jpeg" : "image/png";
+  const header = Buffer.from(bytes.subarray(0, 12)).toString("ascii");
+  if (header.startsWith("GIF87a") || header.startsWith("GIF89a")) return "image/gif";
+  if (header.startsWith("RIFF") && header.slice(8) === "WEBP") return "image/webp";
+  return null;
+}
 
 /** A save's image ready for Jev: uploaded Storage object, else public preview. Null when none / over limit / unsupported. */
 export async function loadSaveImage(
   userId: string,
-  save: { storagePath: string | null; mediaType: string | null; bytes: number | null; previewUrl: string | null },
+  save: ImageSource,
   previewTimeoutMs = 3000,
 ): Promise<Uint8Array | null> {
+  const raw = await loadImageBytes(userId, save, JEV_MAX_BYTES, previewTimeoutMs);
+  return raw ? prepareJevImage(raw) : null;
+}
+
+export async function loadImageBytes(
+  userId: string,
+  save: ImageSource,
+  maxBytes: number,
+  previewTimeoutMs: number,
+): Promise<Uint8Array | null> {
   if (save.storagePath) {
-    if (!save.bytes || save.bytes > JEV_MAX_BYTES || !LOCAL_TYPES.includes(save.mediaType ?? "")) return null;
+    if (!save.bytes || save.bytes > maxBytes || !LOCAL_TYPES.includes(save.mediaType ?? "")) return null;
     try {
       const raw = await downloadAssetBytes(userId, save.storagePath);
-      return raw ? prepareJevImage(raw) : null;
+      return raw?.length && raw.length <= maxBytes ? raw : null;
     } catch {
       return null;
     }
   }
   if (!save.previewUrl || !/^https?:\/\//i.test(save.previewUrl)) return null;
   try {
-    const preview = await safeFetch(save.previewUrl, { maxBytes: JEV_MAX_BYTES, timeoutMs: previewTimeoutMs, maxRedirects: 3 });
+    const preview = await safeFetch(save.previewUrl, { maxBytes, timeoutMs: previewTimeoutMs, maxRedirects: 3 });
     if (preview.status < 200 || preview.status >= 300 || !preview.contentType.toLowerCase().startsWith("image/")) return null;
-    return prepareJevImage(preview.body);
+    return preview.body;
   } catch {
     return null;
   }

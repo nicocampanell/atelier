@@ -17,7 +17,7 @@ import { captureTab } from "./screenshot";
 export const DEDUPE_WINDOW_MS = 10_000;
 export const POLL_FIRST_MS = 750;
 export const POLL_MAX_MS = 30_000;
-const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 export const timing = {
   sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
@@ -36,7 +36,7 @@ interface Pending {
   request: CaptureRequest;
   origin: CaptureOrigin;
   ctx: CaptureContext;
-  /** Screenshot bytes are kept so Retry resends the same pixels. */
+  /** Keep captured bytes so Retry resends the same file. */
   blob?: Blob;
 }
 
@@ -123,7 +123,7 @@ function pageJson(settings: ExtensionSettings, url: string, title?: string, note
 
 function uploadForm(settings: ExtensionSettings, blob: Blob, filename: string, sourceUrl: string, title?: string) {
   const form = new FormData();
-  form.append("file", blob, filename);
+  form.append("file", new File([blob], filename, { type: blob.type }));
   form.append("sourceUrl", sourceUrl);
   if (title) form.append("title", title);
   if (settings.projectId) form.append("projectId", settings.projectId);
@@ -141,14 +141,59 @@ async function fetchImage(url: string): Promise<Blob | null> {
     const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
     if (!res.ok) return null;
     const blob = await res.blob();
-    if (!blob.type.startsWith("image/") || blob.size === 0 || blob.size > MAX_IMAGE_BYTES) return null;
+    if (!blob.type.startsWith("image/") || blob.size === 0 || blob.size > MAX_UPLOAD_BYTES) return null;
     return blob;
   } catch {
     return null;
   }
 }
 
-async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<SaveCreated> | { fail: string }> {
+const videoTooLarge = { fail: "Videos can be at most 25 MB." };
+const unsupportedVideo = { fail: "This player doesn’t expose a downloadable MP4 or WebM." };
+
+async function fetchVideo(url: string): Promise<Blob | { fail: string; retry?: boolean }> {
+  if (!/^https?:\/\//i.test(url)) return unsupportedVideo;
+  try {
+    const response = await fetch(url, {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok || response.status === 206 || !response.body) {
+      await response.body?.cancel().catch(() => {});
+      return { fail: "Couldn’t download the video from this site.", retry: response.status >= 500 };
+    }
+    const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    const suffix = /\.(mp4|webm)$/i.exec(new URL(response.url || url).pathname)?.[1]?.toLowerCase();
+    const type = !contentType || contentType === "application/octet-stream" ? `video/${suffix}` : contentType;
+    if (type !== "video/mp4" && type !== "video/webm") {
+      await response.body.cancel().catch(() => {});
+      return unsupportedVideo;
+    }
+    if (Number(response.headers.get("content-length")) > MAX_UPLOAD_BYTES) {
+      await response.body.cancel().catch(() => {});
+      return videoTooLarge;
+    }
+    const reader = response.body.getReader();
+    const parts: BlobPart[] = [];
+    let total = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_UPLOAD_BYTES) {
+        await reader.cancel().catch(() => {});
+        return videoTooLarge;
+      }
+      parts.push(new Uint8Array(value));
+    }
+    return total ? new Blob(parts, { type }) : unsupportedVideo;
+  } catch {
+    return { fail: "Couldn’t download the video from this site.", retry: true };
+  }
+}
+
+async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<SaveCreated> | { fail: string; retry?: boolean }> {
   const r = p.request;
   if (r.kind === "page") return post(settings, p, pageJson(settings, r.url, r.title, r.note));
   if (r.kind === "image") {
@@ -159,6 +204,14 @@ async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<S
     }
     // Bytes unreachable (CORS, hotlink protection): keep the link instead.
     return post(settings, p, pageJson(settings, r.imageUrl, r.title));
+  }
+  if (r.kind === "video") {
+    const video = p.blob ?? await fetchVideo(r.videoUrl);
+    if ("fail" in video) return video;
+    p.blob = video;
+    const form = uploadForm(settings, video, `video.${extFor(video.type)}`, r.pageUrl, r.title);
+    form.set("expectedKind", "video");
+    return post(settings, p, undefined, form);
   }
   if (!p.blob) {
     if (p.ctx.tabId === undefined || p.ctx.windowId === undefined) return { fail: "No tab to capture." };
@@ -178,8 +231,11 @@ async function run(p: Pending, emit: Emit): Promise<void> {
     return;
   }
   const res = await send(settings, p);
-  if ("fail" in res) return fail(p, emit, { message: res.fail, retry: false });
-  if (!res.ok) return fail(p, emit, res.error);
+  if ("fail" in res || !res.ok) {
+    const error = "fail" in res ? { message: res.fail, retry: res.retry ?? false } : res.error;
+    if (!error.retry) pending.delete(p.captureId);
+    return fail(p, emit, error);
+  }
   const save = res.data;
   const projectName = save.placedIn ? await projectNameFor(settings) : null;
   if (save.duplicateOf) {
