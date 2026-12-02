@@ -8,6 +8,7 @@
    - `supabase/migrations/20261119_init.sql` (schema + RLS + storage bucket)
    - `supabase/migrations/20261119_search_segments.sql` (FTS RPC used by `/api/search`)
    - `supabase/migrations/20261202_visual_search.sql` (visual embeddings and search RPC)
+   - `supabase/migrations/20261202211000_calibrate_visual_search.sql` (visual similarity cutoff)
 
 ## Option 2: Supabase CLI
 
