@@ -67,6 +67,7 @@ const SEARCH_KINDS: Record<ReferenceKind, SaveKind[]> = {
   note: ['note'],
   video: ['video'],
 };
+const SERVER_SEARCH_DELAY_MS = 600;
 
 export function useSearchMatches(query: string, kind?: ReferenceKind) {
   const q = query.trim();
@@ -79,7 +80,7 @@ export function useSearchMatches(query: string, kind?: ReferenceKind) {
       void searchSaves(q, kind ? SEARCH_KINDS[kind] : undefined).then((data) => {
         if (live) setMatches({ query: q, kind, ids: [...data.hits, ...data.weaker].map((hit) => hit.save.id) });
       }).catch(() => {});
-    }, 250);
+    }, SERVER_SEARCH_DELAY_MS);
     return () => { live = false; window.clearTimeout(timer); };
   }, [q, kind, backendStatus]);
   return backendStatus === 'connected' && q && matches?.query === q && matches.kind === kind ? matches.ids : undefined;

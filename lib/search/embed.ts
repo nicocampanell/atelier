@@ -27,9 +27,26 @@ export async function embed(input: EmbedInput): Promise<number[] | null> {
 }
 
 const VISUAL_DIMENSIONS = 1024; // Matches save.visual_embedding_v1.
+const MAX_QUERY_VECTORS = 128;
+const visualQueries = new Map<string, Promise<number[] | null>>();
 
 export function isVisualSearchEnabled(): boolean {
   return Boolean(process.env.VOYAGE_API_KEY?.trim());
+}
+
+/** Cache successful queries and coalesce repeats within a running Worker isolate. */
+export async function embedVisualQuery(text: string): Promise<number[] | null> {
+  const existing = visualQueries.get(text);
+  if (existing) return existing;
+  const pending = embedVisual({ text });
+  visualQueries.set(text, pending);
+  if (visualQueries.size > MAX_QUERY_VECTORS) {
+    const oldest = visualQueries.keys().next().value;
+    if (oldest !== undefined) visualQueries.delete(oldest);
+  }
+  const vector = await pending;
+  if (!vector && visualQueries.get(text) === pending) visualQueries.delete(text);
+  return vector;
 }
 
 /** Text queries and image documents must use the same fixed embedding model. */

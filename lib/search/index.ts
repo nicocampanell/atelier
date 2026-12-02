@@ -7,7 +7,7 @@ import { tagSearchText } from "./tags";
 import { db, sbError } from "../db";
 import type { Save, SaveKind, SearchHit, SearchResponse, SaveStatus } from "../types";
 import { chunkText } from "./chunk";
-import { embed, embedVisual, isSemanticEnabled, isVisualSearchEnabled } from "./embed";
+import { embed, embedVisualQuery, isSemanticEnabled, isVisualSearchEnabled } from "./embed";
 import { coverage, cosine, hybridScore, isIdLike, queryTerms, rankHybrid, splitWeaker, zGate } from "./score";
 
 export interface IndexableDoc {
@@ -138,6 +138,7 @@ export async function search(
 
   const kinds = opts?.kinds?.length ? opts.kinds : null;
   const idLike = isIdLike(q);
+  const canMatchVisually = q.length >= 3;
   const cands = new Map<string, Cand>();
 
   // --- words: full-text OR prefix form, plus title ILIKE for short / ID-like queries ---
@@ -155,8 +156,8 @@ export async function search(
   for (const r of (kwRows ?? []) as SegRow[]) cands.set(r.id, { row: r, rank: r.rank ?? 0, meaning: 0 });
 
   let hasVisualMatches = false;
-  if (!idLike && isVisualSearchEnabled()) {
-    const vector = await embedVisual({ text: q });
+  if (canMatchVisually && !idLike && isVisualSearchEnabled()) {
+    const vector = await embedVisualQuery(q);
     if (vector) {
       try {
         const { data, error } = await db().rpc("search_visual_saves", {
@@ -246,7 +247,7 @@ export async function search(
 
   // Jev scores a bounded, tenant-filtered set. Keyword matches are included first;
   // recent saves fill the remaining slots so meaning-only results can be found.
-  if (!hasVisualMatches && process.env.TYPESAFE_API_KEY?.trim()) {
+  if (canMatchVisually && !hasVisualMatches && process.env.TYPESAFE_API_KEY?.trim()) {
     let recentQ = db()
       .from("save")
       .select("id, title, description, preview_url, tags, extracted_text, created_at, kind")

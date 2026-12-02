@@ -44,6 +44,7 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
   let rpcAvailable = true;
   let embeddingWrites = 0;
   let visualLookups = 0;
+  let queryEmbeddings = 0;
   let lastText: string | undefined;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
@@ -61,6 +62,7 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
         assert.equal(content.type, "image_base64");
         assert.equal(content.image_base64, `data:image/webp;base64,${Buffer.from(webp).toString("base64")}`);
       } else {
+        queryEmbeddings++;
         assert.equal(body.input_type, "query");
         assert.equal(content.type, "text");
         lastText = content.text;
@@ -137,13 +139,23 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
     }
   }
 
-  assert.equal((await search("IMG_1051")).semantic, false);
+  for (const q of ["c", "ca", "IMG_1051"]) {
+    assert.equal((await search(q)).semantic, false);
+  }
+  assert.equal(queryEmbeddings, 5);
   assert.equal(visualLookups, 5);
   rpcAvailable = false;
   assert.equal((await search("poster")).hits[0].save.id, newPoster.id);
+  assert.equal(queryEmbeddings, 5);
+  rpcAvailable = true;
   provider = "offline";
-  const fallback = await search("poster");
+  assert.equal((await search("poster")).semantic, true);
+  assert.equal(queryEmbeddings, 5);
+  const fallback = await search("type poster");
   assert.equal(fallback.semantic, false);
   assert.equal(fallback.hits[0].save.id, newPoster.id);
-  assert.equal(visualLookups, 6);
+  assert.equal(visualLookups, 7);
+  provider = "ok";
+  assert.equal((await search("type poster")).semantic, true);
+  assert.equal(queryEmbeddings, 7);
 });
