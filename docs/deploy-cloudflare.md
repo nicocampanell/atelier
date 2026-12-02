@@ -15,7 +15,7 @@ Copy `.dev.vars.example` → `.dev.vars` for local `pnpm run dev:vinext` (worker
 
 ## Secrets (production)
 
-Declare bindings live in `cloudflare.config.ts` (`bindings.secret()`). Values are never committed.
+Required bindings live in `cloudflare.config.ts` (`bindings.secret()`). Set the optional `VOYAGE_API_KEY` directly on the Worker when enabling visual search. Values are never committed.
 
 After the Worker exists (first deploy, or build + `cf deploy --prebuilt --secrets-file`):
 
