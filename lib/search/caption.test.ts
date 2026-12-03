@@ -13,13 +13,14 @@ test("model replies become one searchable passage, and junk is rejected", () => 
 });
 
 test("captioning is dormant without a key and fails soft on provider errors", async (t) => {
-  const prev = { a: process.env.ANTHROPIC_API_KEY, v: process.env.VOYAGE_API_KEY };
+  const prev = { a: process.env.ANTHROPIC_API_KEY, v: process.env.VOYAGE_API_KEY, g: process.env.GEMINI_API_KEY };
   t.after(() => {
-    for (const [k, v] of [["ANTHROPIC_API_KEY", prev.a], ["VOYAGE_API_KEY", prev.v]] as const) {
+    for (const [k, v] of [["ANTHROPIC_API_KEY", prev.a], ["VOYAGE_API_KEY", prev.v], ["GEMINI_API_KEY", prev.g]] as const) {
       if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }
   });
   delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.GEMINI_API_KEY;
   process.env.VOYAGE_API_KEY = "fixture";
   assert.equal(isCaptionEnabled(), false);
   assert.equal(await captionImage(new Uint8Array([1]), "image/png"), null);
@@ -35,6 +36,11 @@ test("captioning is dormant without a key and fails soft on provider errors", as
     if (req.url.includes("voyageai")) {
       return Response.json({ data: [{ index: 0, embedding: Array<number>(1024).fill(0.5) }] });
     }
+    if (req.url.includes("generativelanguage")) {
+      assert.equal(req.headers.get("x-goog-api-key"), "gemini-fixture");
+      assert.ok(req.url.includes("/models/gemini-3.5-flash-lite:generateContent"));
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"caption":"A warm Japandi living room.","style":["Japandi"]}' }] } }] });
+    }
     assert.equal(req.headers.get("x-api-key"), "fixture");
     if (mode === "error") return new Response(null, { status: 500 });
     if (mode === "junk") return Response.json({ content: [{ type: "text", text: "sorry" }] });
@@ -46,6 +52,13 @@ test("captioning is dormant without a key and fails soft on provider errors", as
   assert.equal(await captionImage(new Uint8Array([1]), "image/png"), null);
   mode = "junk";
   assert.equal(await captionImage(new Uint8Array([1]), "image/png"), null);
+
+  process.env.GEMINI_API_KEY = "gemini-fixture";
+  assert.equal(await captionImage(new Uint8Array([1]), "image/jpeg"), "A warm Japandi living room. Style: Japandi.");
+  const geminiCall = seen.at(-1)!.body;
+  assert.equal(geminiCall.contents[0].parts[0].inline_data.mime_type, "image/jpeg");
+  assert.equal(geminiCall.generationConfig.responseMimeType, "application/json");
+  delete process.env.GEMINI_API_KEY;
 
   const vector = await embedVisualDocumentText("A charcoal dashboard.");
   assert.equal(vector?.length, 1024);

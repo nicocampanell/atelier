@@ -3,7 +3,7 @@ import { indexVisualSave } from "../lib/search/visual";
 import { indexCaptionSave, isCaptionEnabled } from "../lib/search/caption";
 import { getServiceClient } from "../lib/supabase";
 
-// `--captions` fills the caption channel (needs ANTHROPIC_API_KEY); the default fills pixel vectors.
+// `--captions` fills the caption channel (needs GEMINI_API_KEY); the default fills pixel vectors.
 const captions = process.argv.includes("--captions");
 
 async function backfill() {
@@ -11,7 +11,7 @@ async function backfill() {
   if (!userId || !isVisualSearchEnabled()) {
     throw new Error("Set ATELIER_OWNER_USER_ID and VOYAGE_API_KEY before backfilling.");
   }
-  if (captions && !isCaptionEnabled()) throw new Error("Set ANTHROPIC_API_KEY (and VOYAGE_API_KEY) before backfilling captions.");
+  if (captions && !isCaptionEnabled()) throw new Error("Set GEMINI_API_KEY (and VOYAGE_API_KEY) before backfilling captions.");
   const client = getServiceClient();
   const counts = { indexed: 0, unavailable: 0, failed: 0 };
   let after: string | undefined;
