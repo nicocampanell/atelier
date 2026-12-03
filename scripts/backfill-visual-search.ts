@@ -30,6 +30,8 @@ async function backfill() {
     if (error) throw new Error(`Could not list backfill candidates (${error.code}). Check the migration and credentials.`);
     if (!data?.length) break;
     for (const row of data) {
+      // Gemini's free tier allows 15 requests a minute; pace caption calls under that.
+      if (captions) await new Promise((resolve) => setTimeout(resolve, 4500));
       const result = await (captions ? indexCaptionSave : indexVisualSave)(client, userId, row.id, row.preview_url);
       counts[result]++;
     }

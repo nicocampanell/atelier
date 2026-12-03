@@ -27,6 +27,7 @@ const MAX_RESULTS = 50;
 const KEYWORD_ROW_LIMIT = 1000; // match PostgREST default max_rows
 const JEV_MIN = 0.5;
 const CONFIDENT_VISUAL = 0.55;
+const AGREE_TOP = 5;
 
 async function safeEmbed(text: string): Promise<number[] | null> {
   try {
@@ -158,12 +159,14 @@ export async function search(
   for (const r of (kwRows ?? []) as SegRow[]) cands.set(r.id, { row: r, rank: r.rank ?? 0, meaning: 0 });
 
   let hasVisualMatches = false;
+  const agreed = new Map<string, Set<string>>(); // save -> channels that rank it near the top
   if (canMatchVisually && !idLike && isVisualSearchEnabled()) {
     const queries = await embedVisualQuery(q);
     // Pixels and generated captions are two channels over the same query vectors.
     // Caption text-to-text similarities run much higher than text-to-image ones, so small result sets scale lower.
     const channels = [{ rpc: "search_visual_saves", scale: 1, small: 2 }, ...(isCaptionEnabled() ? [{ rpc: "search_caption_saves", scale: 0.9, small: 1 }] : [])];
     const lookups = await Promise.allSettled(queries.flatMap(({ vector, weight }) => channels.map(async ({ rpc, scale, small }) => ({
+      rpc,
       weight: weight * scale,
       small,
       ...await db().rpc(rpc, {
@@ -175,10 +178,14 @@ export async function search(
     for (const response of lookups) {
       if (response.status === "rejected" || response.value.error) continue;
       semantic = true;
-      const { data, weight, small } = response.value;
+      const { data, weight, small, rpc } = response.value;
       const matches = (data ?? []) as { save_id: string; title: string; tags: string[] | null; similarity: number }[];
       const calibrated = calibrateVisual(matches.map((m) => m.similarity), small);
       for (const [i, match] of matches.entries()) {
+        if (i < AGREE_TOP) {
+          const seen = agreed.get(match.save_id) ?? new Set<string>();
+          agreed.set(match.save_id, seen.add(rpc));
+        }
         const meaning = calibrated[i] * weight;
         if (meaning <= 0) continue;
         if (meaning >= CONFIDENT_VISUAL) hasVisualMatches = true; // otherwise Jev may still rescue the query
@@ -197,6 +204,15 @@ export async function search(
         cands.set(id, { row, rank: 0, meaning });
       }
     }
+  }
+
+  // Pixels and captions are independent evidence: a save both rank near the top is a real match
+  // even when a small library gives the per-query calibration little to work with.
+  for (const [saveId, channels] of agreed) {
+    const cand = cands.get(`visual:${saveId}`);
+    if (channels.size < 2 || !cand) continue;
+    cand.meaning = Math.min(1, CONFIDENT_VISUAL + 0.05 + 0.4 * cand.meaning); // agreement lifts the match but keeps its order
+    hasVisualMatches = true;
   }
 
   // --- meaning: cosine in TypeScript, z-gated per modality ---
