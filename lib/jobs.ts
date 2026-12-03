@@ -8,6 +8,7 @@ import { isVisualSearchEnabled } from "./search/embed";
 import { loadSaveImage } from "./search/image";
 import { visualTags } from "./search/tags";
 import { indexVisualSave } from "./search/visual";
+import { indexCaptionSave, isCaptionEnabled } from "./search/caption";
 import { titleFromUrl } from "./saves";
 import type { SaveKind } from "./types";
 
@@ -167,6 +168,11 @@ async function doProcess(userId: string, saveId: string): Promise<void> {
     .eq("status", "processing")
     .select("id");
   if (dErr) sbError(dErr);
+  // Captions are slow (vision model + embedding), so the save becomes searchable first and the
+  // caption channel fills in afterwards while waitUntil keeps the Worker alive.
+  if (done?.length && isCaptionEnabled() && (previewUrl || row.kind === "image" || row.kind === "file")) {
+    await indexCaptionSave(db(), userId, saveId, previewUrl).catch(() => {});
+  }
   if (!done?.length) {
     // Deleted while we were working: make sure nothing lingers in the index.
     const { removeSaveIndex } = await import("./search/index");

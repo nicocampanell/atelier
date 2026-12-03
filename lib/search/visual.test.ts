@@ -98,13 +98,12 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
       assert.equal(body.uid, owner);
       assert.deepEqual(body.kinds, ["image"]);
       if (!rpcAvailable) return Response.json({ message: "RPC unavailable" }, { status: 503 });
-      if (body.query_embedding === JSON.stringify(expandedVector)) {
+      if (body.query_embedding !== JSON.stringify(vector)) { // centroid of the phrasings reaches the loosely related image
         return Response.json([
           { save_id: oldImage.id, title: oldImage.title, tags: [], similarity: 0.5 },
           { save_id: darkInterface.id, title: darkInterface.title, tags: [], similarity: 0.8 },
         ]);
       }
-      assert.equal(body.query_embedding, JSON.stringify(vector));
       return Response.json([{ save_id: oldImage.id, title: oldImage.title, tags: [], similarity: 0.55 }]);
     }
 
@@ -150,7 +149,7 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
   let expectedLookups = 0;
   for (const q of ["poster", "warm", "typography", "monochrome poster", "clean UI"]) {
     const result = await search(q);
-    expectedLookups += lastBatchSize;
+    expectedLookups += lastBatchSize > 1 ? 2 : 1; // literal + centroid of the phrasings
     assert.equal(lastText, q);
     assert.equal(result.semantic, true);
     assert.ok(result.hits.some((hit) => hit.save.id === oldImage.id));
@@ -183,7 +182,7 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
   assert.equal(queryEmbeddings, 7);
 
   const broad = await search("dark mode UI");
-  assert.ok(lastBatchSize > 1 && lastBatchSize <= 3);
+  assert.ok(lastBatchSize > 1 && lastBatchSize <= 5);
   assert.equal(queryEmbeddings, 8, "a broadened query uses one Voyage request");
   assert.equal(broad.hits[0].save.id, darkInterface.id);
   assert.equal([...broad.hits, ...broad.weaker].filter((hit) => hit.save.id === oldImage.id).length, 1);

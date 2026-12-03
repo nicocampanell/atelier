@@ -9,6 +9,8 @@
    - `supabase/migrations/20261119_search_segments.sql` (FTS RPC used by `/api/search`)
    - `supabase/migrations/20261202_visual_search.sql` (visual embeddings and search RPC)
    - `supabase/migrations/20261202211000_calibrate_visual_search.sql` (visual similarity cutoff)
+   - `supabase/migrations/20261203120000_broaden_visual_search.sql` (deeper, looser visual candidates; scores are calibrated per query)
+   - `supabase/migrations/20261203120100_caption_search.sql` (caption text, caption vectors and `search_caption_saves`)
 
 ## Option 2: Supabase CLI
 

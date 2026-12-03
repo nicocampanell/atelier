@@ -7,8 +7,9 @@ import { tagSearchText } from "./tags";
 import { db, sbError } from "../db";
 import type { Save, SaveKind, SearchHit, SearchResponse, SaveStatus } from "../types";
 import { chunkText } from "./chunk";
+import { isCaptionEnabled } from "./caption";
 import { embed, embedVisualQuery, isSemanticEnabled, isVisualSearchEnabled } from "./embed";
-import { coverage, cosine, hybridScore, isIdLike, queryTerms, rankHybrid, splitWeaker, zGate } from "./score";
+import { calibrateVisual, coverage, cosine, hybridScore, isIdLike, queryTerms, rankHybrid, splitWeaker, zGate } from "./score";
 
 export interface IndexableDoc {
   title: string;
@@ -25,6 +26,7 @@ const MAX_CHUNKS = 200;
 const MAX_RESULTS = 50;
 const KEYWORD_ROW_LIMIT = 1000; // match PostgREST default max_rows
 const JEV_MIN = 0.5;
+const CONFIDENT_VISUAL = 0.55;
 
 async function safeEmbed(text: string): Promise<number[] | null> {
   try {
@@ -158,22 +160,29 @@ export async function search(
   let hasVisualMatches = false;
   if (canMatchVisually && !idLike && isVisualSearchEnabled()) {
     const queries = await embedVisualQuery(q);
-    const matches = await Promise.allSettled(queries.map(async ({ vector, weight }) => ({
-      weight,
-      ...await db().rpc("search_visual_saves", {
+    // Pixels and generated captions are two channels over the same query vectors.
+    // Caption text-to-text similarities run much higher than text-to-image ones, so small result sets scale lower.
+    const channels = [{ rpc: "search_visual_saves", scale: 1, small: 2 }, ...(isCaptionEnabled() ? [{ rpc: "search_caption_saves", scale: 0.9, small: 1 }] : [])];
+    const lookups = await Promise.allSettled(queries.flatMap(({ vector, weight }) => channels.map(async ({ rpc, scale, small }) => ({
+      weight: weight * scale,
+      small,
+      ...await db().rpc(rpc, {
         uid: userId,
         query_embedding: JSON.stringify(vector),
         kinds,
       }),
-    })));
-    for (const response of matches) {
+    }))));
+    for (const response of lookups) {
       if (response.status === "rejected" || response.value.error) continue;
       semantic = true;
-      const { data, weight } = response.value;
-      for (const match of data ?? []) {
-        hasVisualMatches = true;
+      const { data, weight, small } = response.value;
+      const matches = (data ?? []) as { save_id: string; title: string; tags: string[] | null; similarity: number }[];
+      const calibrated = calibrateVisual(matches.map((m) => m.similarity), small);
+      for (const [i, match] of matches.entries()) {
+        const meaning = calibrated[i] * weight;
+        if (meaning <= 0) continue;
+        if (meaning >= CONFIDENT_VISUAL) hasVisualMatches = true; // otherwise Jev may still rescue the query
         const id = `visual:${match.save_id}`;
-        const meaning = 2 * match.similarity * weight;
         if (meaning <= (cands.get(id)?.meaning ?? 0)) continue;
         const row: SegRow = {
           id,
@@ -451,6 +460,11 @@ export async function search(
       excerpt: excerptFor(row.text ?? "", q),
     });
   }
-  const { hits: strong, weaker } = splitWeaker(hits);
+  // A keyword hit scores ~2+, which would bury every visual-only match under "weaker"; calibrated
+  // visual matches stay in the main list when they are strong for the picture signal itself.
+  const { hits: tiered, weaker: tail } = splitWeaker(hits);
+  const rescued = tail.filter((h) => (cands.get(`visual:${h.save.id}`)?.meaning ?? 0) >= CONFIDENT_VISUAL);
+  const strong = rescued.length ? [...tiered, ...rescued].sort((a, b) => b.score - a.score) : tiered;
+  const weaker = tail.filter((h) => !rescued.includes(h));
   return { query: q, hits: strong, weaker, semantic };
 }

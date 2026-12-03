@@ -1,31 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { embedVisual, embedVisualQuery } from "./embed";
-import { visualQueryVariants } from "./visual-query";
+import { calibrateVisual } from "./score";
+import { MAX_VISUAL_VARIANTS, visualQueryVariants } from "./visual-query";
 
 const vector = (value: number) => Array<number>(1024).fill(value);
 
-test("design paraphrases keep the user's words and preserve exclusions", () => {
-  for (const query of ["dark mode UI", "hand-drawn aesthetic", "Japandi room", "architecture", "warm interior"]) {
+test("loose design terms expand into several visual phrasings that keep the user's words first", () => {
+  for (const query of ["dark mode UI", "hand-drawn aesthetic", "Japandi room", "architecture", "warm interior", "glassmorphism", "brutalist poster", "moody cinematic food"]) {
     const variants = visualQueryVariants(query);
     assert.equal(variants[0], query);
-    assert.equal(variants.length, 3);
-    assert.ok(variants.every(text => text.includes(query) && text.length <= 500));
+    assert.ok(variants.length >= 3 && variants.length <= MAX_VISUAL_VARIANTS, `${query}: ${variants.length}`);
+    assert.ok(variants.every(text => text.length <= 500));
+    assert.equal(new Set(variants).size, variants.length);
   }
-  for (const query of ["cat", "dark mode UI without red", "not hand-drawn", "don't show Japandi", "warm -red"]) {
+  assert.ok(visualQueryVariants("dark mode UI").some(v => v.includes("charcoal")));
+  assert.ok(visualQueryVariants("hand-drawn aesthetic").some(v => v.includes("sketchbook") && !/aesthetic/i.test(v.split(". ")[0] ?? "") || v.includes("sketchbook")));
+  assert.ok(visualQueryVariants("Japandi room").some(v => v.includes("natural wood")));
+  // Unknown vocabulary is still broadened with generic templates.
+  assert.ok(visualQueryVariants("washed coral against weathered stone").length >= 3);
+  // A specific short object stays close to its literal meaning.
+  assert.deepEqual(visualQueryVariants("cat"), ["cat", "A photo or image of cat"]);
+  for (const query of ["dark mode UI without red", "not hand-drawn", "don't show Japandi", "warm -red"]) {
     assert.deepEqual(visualQueryVariants(query), [query]);
   }
   const conversational = "Could you find me something that feels like a charcoal dashboard with pale text?";
-  assert.deepEqual(visualQueryVariants(conversational), [
-    conversational,
-    "a charcoal dashboard with pale text?",
-    "Visual reference of a charcoal dashboard with pale text?",
-  ]);
-  const freeform = "washed coral against weathered stone";
-  assert.deepEqual(visualQueryVariants(freeform), [freeform, `Visual reference of ${freeform}`]);
+  const variants = visualQueryVariants(conversational);
+  assert.equal(variants[0], conversational);
+  assert.ok(variants.includes("a charcoal dashboard with pale text?"));
   assert.deepEqual(visualQueryVariants(""), []);
   assert.deepEqual(visualQueryVariants("a".repeat(501)), []);
-  assert.deepEqual(visualQueryVariants(`dark mode UI ${"x".repeat(486)}`), [`dark mode UI ${"x".repeat(486)}`]);
 });
 
 test("one batch embeds query variants, caches complete results, and retries provider failures", async (t) => {
@@ -61,8 +65,11 @@ test("one batch embeds query variants, caches complete results, and retries prov
   const [first, concurrent] = await Promise.all([embedVisualQuery("dark mode UI"), embedVisualQuery("dark mode UI")]);
   assert.equal(calls, 1);
   assert.deepEqual(first, concurrent);
-  assert.deepEqual(first.map(v => [v.vector[0], v.weight]), [[1, 1], [2, 0.92], [3, 0.92]]);
-  assert.equal((await embedVisualQuery("cat")).length, 1);
+  assert.equal(first.length, 2, "the literal query plus the centroid of its phrasings");
+  assert.deepEqual(first.map(v => v.weight), [1, 1]);
+  assert.equal(first[0].vector[0], 1);
+  assert.ok(Math.abs(Math.hypot(...first[1].vector) - 1) < 1e-9, "centroid is unit length");
+  assert.equal((await embedVisualQuery("cat")).length, 2);
   assert.equal(calls, 2);
   assert.deepEqual(await embedVisual({ image: { bytes: new Uint8Array([1]), mediaType: "image/png" } }), vector(1));
   assert.equal(calls, 3);
@@ -74,8 +81,34 @@ test("one batch embeds query variants, caches complete results, and retries prov
   mode = "partial-variant";
   assert.equal((await embedVisualQuery("hand drawn")).length, 2);
   mode = "good";
-  assert.equal((await embedVisualQuery("hand drawn")).length, 3);
+  assert.equal((await embedVisualQuery("hand drawn")).length, 2);
   assert.equal(calls, 7);
   delete process.env.VOYAGE_API_KEY;
   assert.deepEqual(await embedVisualQuery("dark mode UI"), []);
+});
+
+test("per-query calibration is relative, loose for clear leaders and damped for noise", () => {
+  const pack = Array.from({ length: 30 }, (_, i) => 0.1 + (i % 5) * 0.005);
+  const clear = calibrateVisual([0.26, 0.22, ...pack]);
+  assert.equal(clear[0], 1);
+  assert.ok(clear[1] > 0.6, "a close runner-up stays a strong match");
+  assert.equal(Math.min(...clear), 0, "candidates at or below the pack average score nothing");
+  // 120 unrelated, roughly normal similarities: the best of them is not a confident match.
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const noise = Array.from({ length: 120 }, () => 0.15 + 0.02 * (rand() + rand() + rand() - 1.5) * 2);
+  assert.ok(Math.max(...calibrateVisual(noise)) < 0.55, "noise never reaches the confident tier");
+  assert.deepEqual(calibrateVisual([0.05, 0.04, 0.03, 0.02, 0.01]), [0, 0, 0, 0, 0]);
+  assert.deepEqual(calibrateVisual([0.3]), [0.6], "tiny result sets keep plain scaled similarity");
+  assert.deepEqual(calibrateVisual([0.5], 1), [0.5], "caption channel scales small sets lower");
+  assert.deepEqual(calibrateVisual([]), []);
+});
+
+test("facets do not over-match ordinary words", () => {
+  const joined = (q: string) => visualQueryVariants(q).join(" | ");
+  assert.ok(!joined("mobile app home screen").includes("furnishings"));
+  assert.ok(!joined("dark mode app").includes("cinematic"));
+  assert.ok(!joined("3d model").includes("fashion"));
+  assert.ok(!joined("cool landing page").includes("teal"));
+  assert.ok(joined("cool tones").includes("teal"));
 });

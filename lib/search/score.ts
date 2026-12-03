@@ -126,3 +126,24 @@ export function splitWeaker<T extends { score: number }>(hits: T[]): { hits: T[]
   const top = Math.max(...hits.map((h) => h.score));
   return { hits: hits.filter((h) => h.score >= 0.5 * top), weaker: hits.filter((h) => h.score < 0.5 * top) };
 }
+
+/**
+ * Calibrate text-to-image cosines within one query. Raw scores are compressed (~0.1-0.3) and their
+ * scale depends on the phrasing, so absolute floors either hide good matches or admit noise.
+ * Scores become position-between-the-pack-and-the-best (up to 1); candidates at or below the pack
+ * average score 0. The best of n unrelated scores already sits ~sqrt(2 ln n) deviations above the
+ * mean, so confidence only rises when the leader clears that noise level by about a deviation.
+ */
+export function calibrateVisual(sims: number[], smallSetScale = 2): number[] {
+  if (!sims.length) return [];
+  const top = Math.max(...sims);
+  if (top < 0.08) return sims.map(() => 0);
+  // Too few candidates to estimate a distribution: fall back to the plain scaled similarity.
+  if (sims.length < 5) return sims.map((v) => Math.max(0, smallSetScale * v));
+  const mean = sims.reduce((s, v) => s + v, 0) / sims.length;
+  const sd = Math.max(Math.sqrt(sims.reduce((s, v) => s + (v - mean) ** 2, 0) / sims.length), 0.02);
+  const excess = (top - mean) / sd - Math.sqrt(2 * Math.log(sims.length));
+  const confidence = Math.max(0.4, Math.min(1, 0.4 + 0.6 * excess));
+  const span = Math.max(top - mean, 1e-6);
+  return sims.map((v) => (v <= mean ? 0 : Math.min(1, 0.25 + 0.75 * ((v - mean) / span)) * confidence));
+}
