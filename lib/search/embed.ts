@@ -1,3 +1,5 @@
+import { visualQueryVariants } from "./visual-query";
+
 // The single embedding entry point. No EMBEDDING_API_KEY -> null -> keyword-only search.
 export type EmbedInput = { text: string } | { image: { bytes: Uint8Array; mediaType: string } };
 export type Embedder = (input: EmbedInput) => Promise<number[] | null> | number[] | null;
@@ -28,52 +30,81 @@ export async function embed(input: EmbedInput): Promise<number[] | null> {
 
 const VISUAL_DIMENSIONS = 1024; // Matches save.visual_embedding_v1.
 const MAX_QUERY_VECTORS = 128;
-const visualQueries = new Map<string, Promise<number[] | null>>();
+export type VisualQueryVector = { vector: number[]; weight: number };
+const visualQueries = new Map<string, Promise<VisualQueryVector[]>>();
 
 export function isVisualSearchEnabled(): boolean {
   return Boolean(process.env.VOYAGE_API_KEY?.trim());
 }
 
 /** Cache successful queries and coalesce repeats within a running Worker isolate. */
-export async function embedVisualQuery(text: string): Promise<number[] | null> {
+export async function embedVisualQuery(text: string): Promise<VisualQueryVector[]> {
+  if (!isVisualSearchEnabled()) return [];
+  const variants = visualQueryVariants(text);
+  if (!variants.length) return [];
   const existing = visualQueries.get(text);
   if (existing) return existing;
-  const pending = embedVisual({ text });
+  const pending = fetchVisualQuery(variants);
   visualQueries.set(text, pending);
   if (visualQueries.size > MAX_QUERY_VECTORS) {
     const oldest = visualQueries.keys().next().value;
     if (oldest !== undefined) visualQueries.delete(oldest);
   }
-  const vector = await pending;
-  if (!vector && visualQueries.get(text) === pending) visualQueries.delete(text);
-  return vector;
+  const vectors = await pending;
+  if (vectors.length !== variants.length && visualQueries.get(text) === pending) visualQueries.delete(text);
+  return vectors;
 }
 
-/** Text queries and image documents must use the same fixed embedding model. */
-export async function embedVisual(input: EmbedInput): Promise<number[] | null> {
+function validVisualVector(value: unknown): value is number[] {
+  if (!Array.isArray(value) || value.length !== VISUAL_DIMENSIONS) return false;
+  if (!value.every((n) => typeof n === "number" && Number.isFinite(Math.fround(n)))) return false;
+  return value.some((n) => Math.fround(n) !== 0);
+}
+
+async function fetchVisualQuery(variants: string[]): Promise<VisualQueryVector[]> {
+  const vectors = await requestVisualVectors(variants.map(text => ({ type: "text", text })), "query");
+  if (!vectors[0]) return [];
+  return vectors.flatMap((vector, i) => vector ? [{ vector, weight: i === 0 ? 1 : 0.92 }] : []);
+}
+
+type VisualContent = { type: "text"; text: string } | { type: "image_base64"; image_base64: string };
+
+async function requestVisualVectors(contents: VisualContent[], inputType: "query" | "document"): Promise<(number[] | null)[]> {
   const key = process.env.VOYAGE_API_KEY?.trim();
-  if (!key) return null;
-  const content = "text" in input
-    ? { type: "text", text: input.text }
-    : { type: "image_base64", image_base64: `data:${input.image.mediaType};base64,${Buffer.from(input.image.bytes).toString("base64")}` };
+  if (!key) return [];
   try {
     const res = await fetch("https://api.voyageai.com/v1/multimodalembeddings", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "voyage-multimodal-3.5",
-        input_type: "text" in input ? "query" : "document",
-        inputs: [{ content: [content] }],
+        input_type: inputType,
+        inputs: contents.map(content => ({ content: [content] })),
         truncation: false,
       }),
-      signal: AbortSignal.timeout("text" in input ? 3000 : 10_000),
+      signal: AbortSignal.timeout(inputType === "query" ? 3000 : 10_000),
     });
-    if (!res.ok) return null;
-    const vector = ((await res.json()) as { data?: { embedding?: unknown }[] }).data?.[0]?.embedding;
-    if (!Array.isArray(vector) || vector.length !== VISUAL_DIMENSIONS) return null;
-    if (!vector.every((n) => typeof n === "number" && Number.isFinite(Math.fround(n)))) return null;
-    return vector.some((n) => Math.fround(n) !== 0) ? vector : null;
+    if (!res.ok) return [];
+    const data = ((await res.json()) as { data?: { index?: number; embedding?: unknown }[] }).data;
+    if (!Array.isArray(data)) return [];
+    const ordered: (number[] | null)[] = Array(contents.length);
+    for (const [position, item] of data.entries()) {
+      const index = item.index ?? position;
+      if (!Number.isInteger(index) || index < 0 || index >= contents.length || index in ordered) return [];
+      ordered[index] = validVisualVector(item.embedding) ? item.embedding : null;
+    }
+    return ordered;
   } catch {
-    return null;
+    return [];
   }
+}
+
+/** Text queries and image documents must use the same fixed embedding model. */
+export async function embedVisual(input: EmbedInput): Promise<number[] | null> {
+  if (!isVisualSearchEnabled()) return null;
+  const content: VisualContent = "text" in input
+    ? { type: "text", text: input.text }
+    : { type: "image_base64", image_base64: `data:${input.image.mediaType};base64,${Buffer.from(input.image.bytes).toString("base64")}` };
+  const [vector] = await requestVisualVectors([content], "text" in input ? "query" : "document");
+  return vector ?? null;
 }

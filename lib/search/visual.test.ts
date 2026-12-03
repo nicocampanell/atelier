@@ -7,6 +7,7 @@ import type { ApiResult, SearchResponse } from "../types";
 
 const owner = "11111111-1111-4111-8111-111111111111";
 const vector = [1, ...Array<number>(1023).fill(0)];
+const expandedVector = [0, 1, ...Array<number>(1022).fill(0)];
 const oldImage = {
   id: "old-image", title: "IMG_1051", kind: "image", status: "ready",
   created_at: "2020-01-01T00:00:00Z",
@@ -15,6 +16,7 @@ const newPoster = {
   id: "colorful-poster", title: "Colorful poster", kind: "image", status: "ready",
   created_at: "2026-12-01T00:00:00Z",
 };
+const darkInterface = { ...oldImage, id: "dark-interface", title: "IMG_1052" };
 const webp = "RIFF----WEBP";
 
 test("visual search indexes pixels and blends whole-query matches with keyword fallback", async (t) => {
@@ -46,6 +48,7 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
   let visualLookups = 0;
   let queryEmbeddings = 0;
   let lastText: string | undefined;
+  let lastBatchSize = 0;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
@@ -66,9 +69,16 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
         assert.equal(body.input_type, "query");
         assert.equal(content.type, "text");
         lastText = content.text;
+        lastBatchSize = body.inputs.length;
       }
       if (provider === "offline") return new Response(null, { status: 503 });
-      return Response.json({ data: [{ embedding: provider === "ok" ? vector : [1] }] });
+      return Response.json({
+        data: body.inputs.map((_, index) => ({
+          index,
+          embedding: provider === "bad-vector" ? [1] :
+            index > 0 && content.text === "dark mode UI" ? expandedVector : vector,
+        })),
+      });
     }
 
     assert.equal(url.hostname, "test.supabase.co");
@@ -84,9 +94,17 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
     }
     if (url.pathname.endsWith("/search_visual_saves")) {
       visualLookups++;
-      const body = await req.json();
-      assert.deepEqual(body, { uid: owner, query_embedding: JSON.stringify(vector), kinds: ["image"] });
+      const body = await req.json() as { uid: string; query_embedding: string; kinds: string[] };
+      assert.equal(body.uid, owner);
+      assert.deepEqual(body.kinds, ["image"]);
       if (!rpcAvailable) return Response.json({ message: "RPC unavailable" }, { status: 503 });
+      if (body.query_embedding === JSON.stringify(expandedVector)) {
+        return Response.json([
+          { save_id: oldImage.id, title: oldImage.title, tags: [], similarity: 0.5 },
+          { save_id: darkInterface.id, title: darkInterface.title, tags: [], similarity: 0.8 },
+        ]);
+      }
+      assert.equal(body.query_embedding, JSON.stringify(vector));
       return Response.json([{ save_id: oldImage.id, title: oldImage.title, tags: [], similarity: 0.55 }]);
     }
 
@@ -106,7 +124,8 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
     }
     assert.equal(url.pathname, "/rest/v1/save");
     assert.equal(url.searchParams.get("deleted_at"), "is.null");
-    return Response.json(url.searchParams.get("id")?.includes(oldImage.id) ? [oldImage, newPoster] : [newPoster]);
+    const saveIds = url.searchParams.get("id");
+    return Response.json([oldImage, newPoster, darkInterface].filter((save) => saveIds?.includes(save.id)));
   });
 
   const client = getServiceClient();
@@ -128,8 +147,10 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
 
   const unauthorized = await GET(new Request("https://atelier.test/api/search?q=poster"));
   assert.equal(unauthorized.status, 401);
+  let expectedLookups = 0;
   for (const q of ["poster", "warm", "typography", "monochrome poster", "clean UI"]) {
     const result = await search(q);
+    expectedLookups += lastBatchSize;
     assert.equal(lastText, q);
     assert.equal(result.semantic, true);
     assert.ok(result.hits.some((hit) => hit.save.id === oldImage.id));
@@ -143,9 +164,10 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
     assert.equal((await search(q)).semantic, false);
   }
   assert.equal(queryEmbeddings, 5);
-  assert.equal(visualLookups, 5);
+  assert.equal(visualLookups, expectedLookups);
   rpcAvailable = false;
   assert.equal((await search("poster")).hits[0].save.id, newPoster.id);
+  const lookupsAfterDbError = visualLookups;
   assert.equal(queryEmbeddings, 5);
   rpcAvailable = true;
   provider = "offline";
@@ -154,8 +176,15 @@ test("visual search indexes pixels and blends whole-query matches with keyword f
   const fallback = await search("type poster");
   assert.equal(fallback.semantic, false);
   assert.equal(fallback.hits[0].save.id, newPoster.id);
-  assert.equal(visualLookups, 7);
+  assert.ok(visualLookups > lookupsAfterDbError);
+  assert.equal(queryEmbeddings, 6);
   provider = "ok";
   assert.equal((await search("type poster")).semantic, true);
   assert.equal(queryEmbeddings, 7);
+
+  const broad = await search("dark mode UI");
+  assert.ok(lastBatchSize > 1 && lastBatchSize <= 3);
+  assert.equal(queryEmbeddings, 8, "a broadened query uses one Voyage request");
+  assert.equal(broad.hits[0].save.id, darkInterface.id);
+  assert.equal([...broad.hits, ...broad.weaker].filter((hit) => hit.save.id === oldImage.id).length, 1);
 });

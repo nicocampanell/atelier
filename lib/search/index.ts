@@ -157,33 +157,36 @@ export async function search(
 
   let hasVisualMatches = false;
   if (canMatchVisually && !idLike && isVisualSearchEnabled()) {
-    const vector = await embedVisualQuery(q);
-    if (vector) {
-      try {
-        const { data, error } = await db().rpc("search_visual_saves", {
-          uid: userId,
-          query_embedding: JSON.stringify(vector),
-          kinds,
-        });
-        if (!error) {
-          semantic = true;
-          for (const match of data ?? []) {
-            hasVisualMatches = true;
-            const id = `visual:${match.save_id}`;
-            const row: SegRow = {
-              id,
-              save_id: match.save_id,
-              title: match.title,
-              text: match.tags?.length ? tagSearchText(match.tags) : null,
-              modality: "image",
-              loc_kind: "chunk",
-              loc_start: 0,
-              loc_end: null,
-            };
-            cands.set(id, { row, rank: 0, meaning: 2 * match.similarity });
-          }
-        }
-      } catch { /* Preserve keyword results if the visual RPC is unavailable. */ }
+    const queries = await embedVisualQuery(q);
+    const matches = await Promise.allSettled(queries.map(async ({ vector, weight }) => ({
+      weight,
+      ...await db().rpc("search_visual_saves", {
+        uid: userId,
+        query_embedding: JSON.stringify(vector),
+        kinds,
+      }),
+    })));
+    for (const response of matches) {
+      if (response.status === "rejected" || response.value.error) continue;
+      semantic = true;
+      const { data, weight } = response.value;
+      for (const match of data ?? []) {
+        hasVisualMatches = true;
+        const id = `visual:${match.save_id}`;
+        const meaning = 2 * match.similarity * weight;
+        if (meaning <= (cands.get(id)?.meaning ?? 0)) continue;
+        const row: SegRow = {
+          id,
+          save_id: match.save_id,
+          title: match.title,
+          text: match.tags?.length ? tagSearchText(match.tags) : null,
+          modality: "image",
+          loc_kind: "chunk",
+          loc_start: 0,
+          loc_end: null,
+        };
+        cands.set(id, { row, rank: 0, meaning });
+      }
     }
   }
 
