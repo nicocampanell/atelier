@@ -1,12 +1,14 @@
 import { useCallback, useState } from 'react';
+import { accountKey } from '../cloud/account';
 
-const KEY = 'atelier.recently-viewed.v1';
+// Resolved on each use: the account is set after this module may have loaded.
+const key = () => accountKey('atelier.recently-viewed.v1');
 const SEED = ['r-chair-1', 'r-grad-2', 'l-surface', 'r-headphones', 'n-chairs', 'r-arch-white'];
 const MAX = 12;
 
 function load(): string[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key());
     if (raw !== null) {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -22,7 +24,7 @@ function load(): string[] {
 
 function save(list: string[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(key(), JSON.stringify(list));
   } catch {
     /* ignore */
   }

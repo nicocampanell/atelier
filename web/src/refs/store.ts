@@ -1,3 +1,4 @@
+import { accountKey, restore } from '../cloud/account';
 // Reference store: saved references and lookup for old sample board cards. Module-level singleton,
 // reactive through useSyncExternalStore. Metadata persists per record to IndexedDB (localStorage
 // when IndexedDB is unavailable); image blobs live there too (see idb.ts). Startup creates object
@@ -9,8 +10,9 @@ import type { Reference, ReferenceKind, ReferenceStatus, SyncState } from '../ty
 import type { RefsSnapshot, RefsStore } from './contracts';
 import { parseInk } from '../canvas/ink';
 import { blobStore } from './idb';
+import { getCloudMedia, hasCloudMedia } from './cloudMedia';
 
-export const REFS_STORAGE_KEY = 'atelier.refs.v1';
+export const REFS_STORAGE_KEY = accountKey('atelier.refs.v1');
 export const USER_ID_PREFIX = 'u-';
 export const INTERRUPTED_ERROR = 'Interrupted before it finished saving.';
 export const LOST_BLOB_ERROR = "This image wasn't kept after the session ended. Upload it again.";
@@ -237,7 +239,8 @@ const rowSeq = (r: unknown) => (r && typeof (r as { seq?: unknown }).seq === 'nu
  */
 async function hydrate(): Promise<void> {
   const rows = await blobStore.metaAll();
-  const legacy = rows?.length ? null : legacyEntries();
+  if (!rows && restore) throw new Error('Local cache unavailable');
+  const legacy = rows?.length || restore ? null : legacyEntries();
   if (rows?.length) {
     adopt([...rows].sort((a, b) => rowSeq(b) - rowSeq(a)), true);
     idbMeta = true;
@@ -285,7 +288,7 @@ async function hydrateBlobs(): Promise<void> {
         changed = true;
         return { ...current, thumbSrc };
       }
-      if (current.kind !== 'image') return current;
+      if (current.kind !== 'image' || hasCloudMedia(current.id)) return current;
       dirty.add(current.id);
       changed = true;
       return { ...current, status: 'failed', error: LOST_BLOB_ERROR };
@@ -297,7 +300,7 @@ async function hydrateBlobs(): Promise<void> {
   // Originals are not read here (ensureOriginal does that on demand); only an image without a thumb falls back to its original.
   await Promise.all(targets.map(async (ref) => {
     const seq = seqs.get(ref.id);
-    const blob = (await blobStore.get(ref.id, 'thumb')) ?? (ref.kind === 'image' ? (await blobStore.get(ref.id, 'orig'))  : undefined);
+    const blob = (await blobStore.get(ref.id, 'thumb')) ?? (await getCloudMedia(ref.id, 'thumb')) ?? (ref.kind === 'image' ? (await blobStore.get(ref.id, 'orig'))  : undefined);
     found.set(ref.id, { ref, seq, blob });
     timer ??= setTimeout(flush, 16);
   }));
@@ -319,6 +322,7 @@ export function ensureOriginal(id: string): Promise<string | undefined> {
   if (!p) {
     p = blobStore
       .get(id, 'orig')
+      .then(async (blob) => blob ?? await getCloudMedia(id, 'orig'))
       .then((blob) => {
         if (!blob) return undefined;
         const url = URL.createObjectURL(blob);
@@ -512,8 +516,7 @@ export async function _resetForTests(opts: { hydrate?: boolean } = {}): Promise<
 }
 
 /** Resolves once saved references are loaded (thumbnail URLs follow shortly after). Never rejects. */
-export const refsReady: Promise<void> = hydrate()
-  .catch(() => {})
+export const refsReady: Promise<void> = (restore ? restore(parseStoredRef).then(hydrate) : hydrate().catch(() => {}))
   .then(() => {
     ready = true;
     void hydrateBlobs();
@@ -522,3 +525,6 @@ export const refsReady: Promise<void> = hydrate()
 // IndexedDB writes are async: flush the debounce window when the page goes away.
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => void persistNow());
 
+export function cloudRecords(): ({ id: string; kind: ReferenceKind; status: ReferenceStatus })[] {
+  return users.filter(ref => !hidden.has(ref.id)).map((ref) => toRecord(ref) as { id: string; kind: ReferenceKind; status: ReferenceStatus });
+}

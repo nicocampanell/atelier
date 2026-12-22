@@ -1,0 +1,13 @@
+{
+  "productName": "Atelier Pilot",
+  "version": "0.1.0",
+  "identifier": "com.atelier.mac.cloudpilot",
+  "build": { "frontendDist": "renderer" },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: ipc: http://ipc.localhost https://yormomtuinpsynbsdyfd.supabase.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": [] }
+}

@@ -1,3 +1,4 @@
+import { getCloudMedia } from '../refs/cloudMedia';
 import { refsStore } from '../refs/store';
 import { blobStore } from '../refs/idb';
 import type { Reference } from '../types';
@@ -17,12 +18,12 @@ export function startIndex() {
     if (!done.has(id) && (kind === 'video' || kind === 'image')) {
       try {
         if (kind === 'video') {
-          const blob = await blobStore.get(id, 'orig');
+          const blob = await blobStore.get(id, 'orig') ?? await getCloudMedia(id, 'orig');
           if (!blob) throw new Error('Missing video');
           const { videoInput } = await import('./videoInput');
           payload = { ...row, video: await videoInput(blob) };
         } else {
-          const blob = await blobStore.get(id, 'thumb') ?? await blobStore.get(id, 'orig');
+          const blob = await blobStore.get(id, 'thumb') ?? await getCloudMedia(id, 'thumb') ?? await blobStore.get(id, 'orig');
           if (!blob) throw new Error('Missing image');
           payload = { ...row, bytes: new Uint8Array(await blob.arrayBuffer()) };
         }

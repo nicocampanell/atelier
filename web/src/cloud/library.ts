@@ -1,0 +1,209 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { accountKey, beforeHydration, setAccount } from './account';
+import { clearMediaDeletes, configureMedia, flushMediaDeletes, hasCloudMedia, markMediaUploaded, trimCloudOriginals, uploadMedia } from '../refs/cloudMedia';
+import { blobStore } from '../refs/idb';
+
+type Row = ReturnType<typeof import('../refs/store').cloudRecords>[number];
+/** `missing` lists media whose files are not in Storage, although their metadata is. */
+type Snapshot = { version: 1; boards: string | null; seen: string | null; refs: Row[]; missing?: string[] };
+const media = (rows: Row[]) => rows.filter(r => r.kind === 'image' || r.kind === 'video').map(r => r.id);
+export class Conflict extends Error {}
+
+const inCloud = (s: Snapshot) => {
+  // Snapshots written before `missing` existed only ever had the files of ready references uploaded.
+  const missing = new Set(s.missing ?? media(s.refs.filter(r => r.status !== 'ready')));
+  return media(s.refs).filter(id => !missing.has(id));
+};
+
+function missingNotice(rows: Row[]): string {
+  const lost = new Set(media(rows).filter(id => !hasCloudMedia(id)));
+  if (!lost.size) return '';
+  const names = rows.filter(r => lost.has(r.id)).map(r => `“${(r as { title?: string }).title || 'Untitled'}”`);
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : '';
+  return `Synced, but some files aren’t in the cloud: ${names.slice(0, 3).join(', ')}${more}.`;
+}
+
+export async function commit(client: SupabaseClient, uid: string, revision: string | null, snapshot: Snapshot, next: string = crypto.randomUUID()) {
+  const table = client.from('desktop_library');
+  const row = { revision: next, snapshot };
+  const request = revision ? table.update(row).eq('user_id', uid).eq('revision', revision)
+    : table.insert({ ...row, user_id: uid });
+  const { data, error } = await request.select('revision').maybeSingle();
+  if (error && error.code !== '23505') throw error;
+  if (!data) throw new Conflict();
+  return next;
+}
+
+export async function openLibrary(client: SupabaseClient, uid: string, report: (message: string) => void) {
+  setAccount(uid);
+  configureMedia(client, uid);
+  const boards = accountKey('atelier.boards.v1');
+  const seen = accountKey('atelier.main.seen.v1');
+  const base = accountKey('atelier.revision');
+  const pending = accountKey('atelier.pending');
+  /** The revision of a write whose outcome is unknown. Retries reuse it, so a lost reply is recognizable. */
+  const attempted = accountKey('atelier.attempted');
+  /** The cloud row the user chose over local edits, kept until it has been applied. */
+  const chosen = accountKey('atelier.chosen');
+  const read = () => client.from('desktop_library').select('revision,snapshot').eq('user_id', uid).maybeSingle();
+  const result = await read();
+  const { error } = result;
+  const dirty = !!localStorage.getItem(pending);
+  const stored = error && !dirty ? localStorage.getItem(chosen) : null;
+  const data = stored ? JSON.parse(stored) as NonNullable<typeof result.data> : result.data;
+  if (data && data.revision === localStorage.getItem(attempted)) {
+    localStorage.setItem(base, data.revision);
+    localStorage.removeItem(attempted);
+  }
+  let revision = localStorage.getItem(base);
+  if (error && !data && !revision && !dirty) throw error;
+  const cached = await blobStore.metaAll() as Row[] | null;
+  if (!cached) throw new Error('Local storage unavailable');
+  const saved: Snapshot | undefined = data?.snapshot;
+  beforeHydration(async validate => {
+    if (saved) {
+      if (!Array.isArray(saved.refs) || saved.refs.some(r => !validate(r)) ||
+          new Set(saved.refs.map(r => r.id)).size !== saved.refs.length) throw new Error('Invalid references');
+      if (saved.version !== 1 || !Array.isArray(saved.refs)) throw new Error('Invalid library');
+      if (saved.boards !== null) {
+        const layout = JSON.parse(saved.boards);
+        if (layout.version !== 1 || !Array.isArray(layout.boards) || !layout.items ||
+            Object.values(layout.items).some(items => !Array.isArray(items))) throw new Error('Invalid board layout');
+      }
+      markMediaUploaded(inCloud(saved));
+      localStorage.setItem(accountKey('atelier.confirmed'), JSON.stringify(inCloud(saved)));
+    }
+    if (!dirty && data && saved) {
+      const ids = new Set(saved.refs.map(r => r.id));
+      if (!await blobStore.metaWrite(saved.refs, cached.filter(r => !ids.has(r.id)).map(r => r.id))) throw new Error('Restore failed');
+      for (const [key, value] of [[boards, saved.boards], [seen, saved.seen]] as const) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      }
+      revision = data.revision;
+      localStorage.setItem(base, data.revision);
+      localStorage.removeItem(attempted);
+      localStorage.removeItem(chosen);
+      void trimCloudOriginals(media(saved.refs).reverse());
+    }
+  });
+  if (error) markMediaUploaded(JSON.parse(localStorage.getItem(accountKey('atelier.confirmed')) ?? '[]'));
+  const { refsReady, refsStore, cloudRecords } = await import('../refs/store');
+  await refsReady;
+
+  const snapshot = (): Snapshot => ({ version: 1, boards: localStorage.getItem(boards), seen: localStorage.getItem(seen), refs: cloudRecords() });
+  let previous = dirty ? '' : JSON.stringify(snapshot());
+  let running = false;
+  let timer: number;
+  let generation = 0;
+  let blocked = false;
+  function queue() {
+    if (blocked) return;
+    // Thumbnail hydration and reconnects notify without changing what would be saved.
+    if (!running && !localStorage.getItem(pending) && JSON.stringify(snapshot()) === previous) return;
+    generation++;
+    localStorage.setItem(pending, '1');
+    clearTimeout(timer);
+    timer = window.setTimeout(save, 900);
+  }
+  /** Deletes the files of removed references, but only once the committed library no longer lists them. */
+  function cleanup() {
+    if (!previous) return;
+    void flushMediaDeletes(new Set(media((JSON.parse(previous) as Snapshot).refs)));
+  }
+  function cleanupIfSynced() {
+    if (!running && !blocked && !localStorage.getItem(pending)) cleanup();
+  }
+  function accept(next: string) {
+    revision = next;
+    localStorage.setItem(base, next);
+    localStorage.removeItem(attempted);
+  }
+  async function push(current: Snapshot) {
+    for (;;) {
+      const next = localStorage.getItem(attempted) ?? crypto.randomUUID();
+      localStorage.setItem(attempted, next);
+      try {
+        await commit(client, uid, revision, current, next);
+        return accept(next);
+      } catch (err) {
+        if (!(err instanceof Conflict)) throw err;
+        const row = await read();
+        if (row.error) throw row.error;
+        if (row.data?.revision !== next) throw err;
+        // An earlier try with this revision did land. Build on it and send the current edits.
+        accept(next);
+      }
+    }
+  }
+  async function save() {
+    if (running || blocked) return;
+    running = true;
+    const start = generation;
+    try {
+      const current = snapshot();
+      const encoded = JSON.stringify(current);
+      // An unresolved write may have landed, so send even if the edit was since undone.
+      if (encoded !== previous || localStorage.getItem(attempted)) {
+        if (current.refs.some(r => r.status === 'saving')) return;
+        report('Saving…');
+        for (const ref of current.refs) await uploadMedia(ref);
+        if (start !== generation) return;
+        const confirmed = media(current.refs).filter(hasCloudMedia);
+        await push({ ...current, missing: media(current.refs).filter(id => !hasCloudMedia(id)) });
+        previous = encoded;
+        markMediaUploaded(confirmed);
+        localStorage.setItem(accountKey('atelier.confirmed'), JSON.stringify(confirmed));
+        void trimCloudOriginals(media(current.refs).reverse());
+      }
+      if (start === generation) {
+        localStorage.removeItem(pending);
+        report(missingNotice(current.refs));
+        cleanup();
+      }
+    } catch (err) {
+      blocked = err instanceof Conflict;
+      report(blocked ? 'Another device saved changes. This Mac’s edits are paused.' : 'Saved on this Mac. Retrying cloud sync…');
+      if (!blocked) timer = window.setTimeout(save, 15000);
+    } finally {
+      running = false;
+      if (start !== generation) queue();
+    }
+  }
+  window.addEventListener('atelier-use-cloud', async () => {
+    if (!blocked) return;
+    const cloud = await read();
+    if (cloud.error || !cloud.data) {
+      report('Another device saved changes. Couldn’t load the cloud version. Check your connection and try again.');
+      return;
+    }
+    try {
+      localStorage.setItem(accountKey('atelier.discarded'), JSON.stringify(snapshot()));
+      // Applied on reload, before the stores load and can write over it.
+      localStorage.setItem(chosen, JSON.stringify(cloud.data));
+    } catch {
+      report('Another device saved changes. Couldn’t back up this Mac’s edits, so nothing was discarded.');
+      return;
+    }
+    clearMediaDeletes();
+    localStorage.removeItem(attempted);
+    localStorage.removeItem(pending);
+    location.reload();
+  });
+  refsStore.subscribe(queue);
+  window.addEventListener('atelier-board-save', queue);
+  window.addEventListener('online', () => { queue(); cleanupIfSynced(); });
+  window.addEventListener('atelier-media-delete', cleanupIfSynced);
+  if (dirty) queue();
+  if (error) report('Offline. Using this Mac’s library.');
+  else if (!dirty) {
+    report(missingNotice(snapshot().refs));
+    cleanup();
+  }
+  window.addEventListener('focus', async () => {
+    if (running || localStorage.getItem(pending)) return;
+    const result = await client.from('desktop_library').select('revision').eq('user_id', uid).maybeSingle();
+    if (!result.error && result.data && result.data.revision !== revision && !running && !localStorage.getItem(pending))
+      report('New changes available. Reopen Atelier to load them.');
+  });
+}

@@ -1,0 +1,20 @@
+[package]
+name = "atelier-pilot"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+objc2 = { version = "0.6", optional = true }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+smoke = ["dep:objc2"]
+# Set by tauri.bundle.conf.json: run search from the files shipped inside the .app.
+bundled = []

@@ -4,6 +4,7 @@ import { deleteSave } from '../api/client';
 import type { Reference } from '../types';
 import { MAX_IMAGE_BYTES, VIDEO_TYPES, type AddResult } from './contracts';
 import { cancelServerDeleting, markServerDeleting, syncRef } from './backend';
+import { queueMediaDelete } from './cloudMedia';
 import { blobStore } from './idb';
 import { blockSize, processImage, validateImageFile } from './image';
 import { LINK_SIZE, newUserId, refsInternal, refsStore, USER_ID_PREFIX } from './store';
@@ -312,6 +313,7 @@ export function removeRef(id: string): { undo(): void; commit(): void } | null {
       if (ref.serverId) markServerDeleting(ref.serverId);
       const dropped = refsInternal.purge(id) ?? ref;
       void blobStore.delete(id);
+      if (dropped.kind === 'image' || dropped.kind === 'video') queueMediaDelete(id);
       if (dropped.serverId) deleteSave(dropped.serverId).catch(() => cancelServerDeleting(dropped.serverId!));
     },
   };

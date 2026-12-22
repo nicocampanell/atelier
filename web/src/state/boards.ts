@@ -1,3 +1,4 @@
+import { accountKey } from '../cloud/account';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { BoardItem, Camera, Reference } from '../types';
 import { REFERENCES, SEED_LAYOUT } from '../data/references';
@@ -8,8 +9,8 @@ import { reducer as boardReducer, uid, type Board, type BoardAction } from './bo
 import { BOARD_TILE_H, BOARD_TILE_W, MAIN_ID, type BoardMeta, type BoardsStore, type PlacedItem } from './contracts';
 import { inkFromText, inkRefId, inkToText } from '../canvas/ink';
 
-export const BOARDS_STORAGE_KEY = 'atelier.boards.v1';
-export const LEGACY_STORAGE_KEY = 'atelier.board.v1';
+export const BOARDS_STORAGE_KEY = accountKey('atelier.boards.v1');
+export const LEGACY_STORAGE_KEY = accountKey('atelier.board.v1');
 
 const SAVE_DEBOUNCE_MS = 250;
 const TILE_GAP = 64;
@@ -348,7 +349,7 @@ export function refsToAutoPlace(refs: readonly Reference[], state: BoardsState, 
   return refs.filter((r) => !r.ink && (r.userAdded || r.serverId) && !seen.has(r.id) && !placed.has(r.id)).map((r) => r.id);
 }
 
-export const MAIN_SEEN_KEY = 'atelier.main.seen.v1';
+export const MAIN_SEEN_KEY = accountKey('atelier.main.seen.v1');
 let mainSeen = new Set<string>();
 let seenTimer: ReturnType<typeof setTimeout> | null = null;
 

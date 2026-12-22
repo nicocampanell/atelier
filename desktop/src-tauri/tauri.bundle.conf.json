@@ -1,0 +1,11 @@
+{
+  "build": { "features": ["bundled"] },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": ["../icon.icns"],
+    "externalBin": ["binaries/node"],
+    "resources": { "bundle-resources/worker/": "worker/" },
+    "macOS": { "signingIdentity": "-", "hardenedRuntime": false }
+  }
+}

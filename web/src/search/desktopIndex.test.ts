@@ -1,0 +1,29 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { startIndex } from './desktopIndex';
+import { refsStore } from '../refs/store';
+import { blobStore } from '../refs/idb';
+import { REFERENCES } from '../data/references';
+import { videoInput } from './videoInput';
+
+vi.mock('./videoInput', () => ({videoInput: vi.fn()}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('keeps video notes searchable after decoder failure and retries the missing media', async () => {
+  const ref = {...REFERENCES[0], id:'u-fixture', userAdded:true, status:'ready' as const, kind:'video' as const, body:'blue checkout'};
+  const embed = vi.fn().mockResolvedValue([]);
+  const onRetryIndex = vi.fn();
+  vi.stubGlobal('atelierDesktop', {embed, onRetryIndex});
+  vi.spyOn(refsStore,'getSnapshot').mockReturnValue({list:[ref],byId:{[ref.id]:ref}});
+  vi.spyOn(refsStore,'subscribe').mockReturnValue(()=>{});
+  vi.spyOn(blobStore,'get').mockResolvedValue(new Blob(['clip']));
+  const sample = {frames:[{timestamp:0,bytes:new Uint8Array([1])}],duration:1};
+  vi.mocked(videoInput).mockRejectedValueOnce(new Error('decoder busy')).mockResolvedValueOnce(sample);
+  startIndex();
+  await vi.waitFor(()=>expect(embed).toHaveBeenCalledWith(expect.objectContaining({op:'index',text:expect.stringContaining('blue checkout')})));
+  await onRetryIndex.mock.calls[0][0]();
+  expect(embed).toHaveBeenCalledWith(expect.objectContaining({video:sample}));
+});
