@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { REFERENCES } from '../data/references';
 import type { Reference, ReferenceKind, ReferenceStatus, SyncState } from '../types';
 import type { RefsSnapshot, RefsStore } from './contracts';
+import { parseInk } from '../canvas/ink';
 import { blobStore } from './idb';
 
 export const REFS_STORAGE_KEY = 'atelier.refs.v1';
@@ -123,8 +124,17 @@ function persistNow(): Promise<void> {
   // ponytail: a failed write is retried with the next change, not on a timer.
   return blobStore.metaWrite(puts, deletes).then((ok) => {
     if (ok) return;
-    for (const id of ids) dirty.add(id);
-    for (const id of deletes) gone.add(id);
+    // A reference may have been purged or restored while the write was pending.
+    // Retry its current state instead of replaying the stale operation.
+    for (const id of [...ids, ...deletes]) {
+      if (users.some((ref) => ref.id === id)) {
+        gone.delete(id);
+        dirty.add(id);
+      } else {
+        dirty.delete(id);
+        gone.add(id);
+      }
+    }
   });
 }
 
@@ -162,6 +172,10 @@ export function parseStoredRef(v: unknown): { ref: Reference; hasBlob: boolean }
     status: STATUSES.includes(o.status as ReferenceStatus) ? (o.status as ReferenceStatus) : 'ready',
   };
   if (str(o.body)) ref.body = o.body;
+  if (str(o.thought)) ref.thought = o.thought;
+  if (kind === 'note' && (o.textStyle === 'small' || o.textStyle === 'medium' || o.textStyle === 'large')) ref.textStyle = o.textStyle;
+  const ink = kind === 'note' && o.ink !== undefined ? parseInk(o.ink) : null;
+  if (ink) ref.ink = ink;
   if (str(o.url)) ref.url = o.url;
   if (str(o.serverId)) ref.serverId = o.serverId;
   if (str(o.error)) ref.error = o.error;
@@ -251,31 +265,43 @@ function revokeUrl(url: string | undefined): void {
   }
 }
 
-/** Reads stored thumbnails for ready references and patches their object URLs in as ONE store update. */
+/** Publish ready thumbnails in short batches while other reads are still in flight. */
 async function hydrateBlobs(): Promise<void> {
   const targets = users.filter((r) => blobIds.has(r.id) && r.status === 'ready');
+  const found = new Map<string, { ref: Reference; seq: number | undefined; blob: Blob | undefined }>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!found.size) return;
+    let changed = false;
+    users = users.map((current) => {
+      const result = found.get(current.id);
+      if (!result || current.status !== 'ready' || !blobIds.has(current.id)
+        || seqs.get(current.id) !== result.seq || current.thumbSrc !== result.ref.thumbSrc) return current;
+      if (result.blob) {
+        const thumbSrc = URL.createObjectURL(result.blob);
+        revokeUrl(current.thumbSrc);
+        changed = true;
+        return { ...current, thumbSrc };
+      }
+      if (current.kind !== 'image') return current;
+      dirty.add(current.id);
+      changed = true;
+      return { ...current, status: 'failed', error: LOST_BLOB_ERROR };
+    });
+    found.clear();
+    if (changed) commit(true);
+  };
+
   // Originals are not read here (ensureOriginal does that on demand); only an image without a thumb falls back to its original.
-  const found = new Map(
-    await Promise.all(
-      targets.map(async (r) => {
-        const blob = (await blobStore.get(r.id, 'thumb')) ?? (r.kind === 'image' ? await blobStore.get(r.id, 'orig') : undefined);
-        return [r.id, blob] as const;
-      }),
-    ),
-  );
-  if (!found.size) return;
-  users = users.map((u) => {
-    if (!found.has(u.id)) return u;
-    const blob = found.get(u.id);
-    if (blob) {
-      revokeUrl(u.thumbSrc);
-      return { ...u, thumbSrc: URL.createObjectURL(blob) };
-    }
-    if (u.kind !== 'image') return u;
-    dirty.add(u.id);
-    return { ...u, status: 'failed', error: LOST_BLOB_ERROR };
-  });
-  commit(true);
+  await Promise.all(targets.map(async (ref) => {
+    const seq = seqs.get(ref.id);
+    const blob = (await blobStore.get(ref.id, 'thumb')) ?? (ref.kind === 'image' ? (await blobStore.get(ref.id, 'orig'))  : undefined);
+    found.set(ref.id, { ref, seq, blob });
+    timer ??= setTimeout(flush, 16);
+  }));
+  flush();
 }
 
 const originals = new Map<string, Promise<string | undefined>>();
@@ -313,6 +339,26 @@ export function ensureOriginal(id: string): Promise<string | undefined> {
 export type RefPatch = Partial<Reference>;
 
 export const refsInternal = {
+  /** Capture originals and metadata commit together before the desktop host is acknowledged. */
+  async addCapture(ref: Reference, original?: Blob, thumb?: Blob): Promise<boolean> {
+    if (!idbMeta || !ref.id.startsWith(USER_ID_PREFIX) || users.some((u) => u.id === ref.id)) return false;
+    const hasBlob = !!original && !!thumb;
+    const record = { ...ref, src: undefined, thumbSrc: undefined, hasBlob, seq: maxSeq + 1 };
+    const saved = hasBlob ? await blobStore.putCapture(record, original, thumb) : await blobStore.metaWrite([record], []);
+    if (!saved) return false;
+    if (!refsInternal.add(ref)) return false;
+    if (hasBlob) refsInternal.setHasBlob(ref.id, true);
+    return true;
+  },
+
+  /** Save a human note before reflecting it in the interface. */
+  async saveCaptureThought(id: string, thought: string): Promise<boolean> {
+    const ref = users.find((r) => r.id === id);
+    if (!ref || !idbMeta) return false;
+    const record = { ...toRecord(ref), thought };
+    if (!await blobStore.metaWrite([record], [])) return false;
+    return refsInternal.update(id, { thought });
+  },
   /** Adds a new user reference at the front. Refuses ids that collide or lack the "u-" prefix. */
   add(ref: Reference): boolean {
     if (!ref.id.startsWith(USER_ID_PREFIX) || SEED_IDS.has(ref.id) || users.some((u) => u.id === ref.id)) return false;
@@ -419,6 +465,9 @@ export const refsStore: RefsStore = {
   has: (id) => id in snapshot.byId,
 };
 
+/** How many board items are references; drawings are marks on the board, not material. */
+export const countReferences = (items: readonly { refId: string }[]) => items.filter((i) => !refsStore.get(i.refId)?.ink).length;
+
 export function useReferences(): RefsSnapshot {
   return useSyncExternalStore(refsStore.subscribe, refsStore.getSnapshot, refsStore.getSnapshot);
 }
@@ -472,3 +521,4 @@ export const refsReady: Promise<void> = hydrate()
 
 // IndexedDB writes are async: flush the debounce window when the page goes away.
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => void persistNow());
+

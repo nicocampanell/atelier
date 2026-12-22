@@ -13,6 +13,7 @@ import {
   restoreItemsTo,
   loadBoards,
   masonryLayout,
+  nextReferenceCenter,
   nextTileSlot,
   placeRefInBoard,
   placeRefInMain,
@@ -187,6 +188,17 @@ describe('boardsReducer', () => {
     expect(boardsReducer(s, { type: 'rename', boardId: id, name: '   ' })).toBe(s);
   });
 
+  it('saves, restores and removes a board cover', () => {
+    const initial = seedBoards(1);
+    const id = initial.boards[0].id;
+    const covered = boardsReducer(initial, { type: 'setCover', boardId: id, refId: 'r-sofa' });
+    const data: Record<string, string> = {};
+    saveBoards({ setItem: (k, v) => void (data[k] = v) }, covered);
+    const restored = loadBoards(store(data));
+    expect(restored.boards[0].coverRefId).toBe('r-sofa');
+    expect(boardsReducer(restored, { type: 'setCover', boardId: id }).boards[0].coverRefId).toBeUndefined();
+  });
+
   it('remove deletes items and clears lastOpenedId only when it was the removed board', () => {
     let s = seedBoards(1);
     const [a, b] = s.boards;
@@ -236,10 +248,24 @@ describe('placeRefInBoard', () => {
     expect(placeRefInBoard([], ref, 'x')).toEqual({ id: 'x', refId: 'r-sofa', x: -ref.w / 2, y: -ref.h / 2, w: ref.w, h: ref.h });
   });
 
-  it('goes 60px right of the content, top-aligned', () => {
-    const p = placeRefInBoard([item('a', -50, 10, 100), item('b', 200, -30, 40)], ref, 'x');
-    expect(p.x).toBe(240 + 60);
-    expect(p.y).toBe(-30);
+  it('fills the space around the center before starting another ring', () => {
+    const items: BoardItem[] = [];
+    for (let i = 0; i < 9; i++) {
+      items.push({ ...placeRefInBoard(items, { ...ref, w: 100, h: 100 }, String(i)), z: i });
+    }
+    const centers = items.map(({ x, y }) => [x + 50, y + 50]);
+    expect(centers[0]).toEqual([0, 0]);
+    expect(centers.slice(1)).toEqual(expect.arrayContaining([
+      [160, 0], [-160, 0], [0, 160], [0, -160],
+      [160, 160], [160, -160], [-160, 160], [-160, -160],
+    ]));
+  });
+
+  it('uses open space at the viewport center when nearby items leave room', () => {
+    const center = { x: 250, y: -100 };
+    const items = [item('left', 60, -150, 60, 100), item('right', 415, -140, 90, 80)];
+    expect(nextReferenceCenter(items, { w: 60, h: 100 }, center)).toEqual(center);
+    expect(nextReferenceCenter(items, { w: 160, h: 100 }, center)).toEqual({ x: 260, y: -100 });
   });
 
   it('addRef through the reducer lands on top', () => {
@@ -308,6 +334,39 @@ describe('useBoards / useBoard (jsdom)', () => {
     const saved = JSON.parse(localStorage.getItem(BOARDS_STORAGE_KEY)!);
     expect(saved.boards).toHaveLength(2);
 
+    unmount();
+    vi.useRealTimers();
+  });
+
+  it('does not overwrite another tab’s newer boards when closing an idle tab', () => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    const { unmount } = mount();
+    try {
+      act(() => vi.advanceTimersByTime(300));
+      const newer = JSON.stringify({version: 1, boards: [], items: {}, lastOpenedId: null});
+      localStorage.setItem(BOARDS_STORAGE_KEY, newer);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(localStorage.getItem(BOARDS_STORAGE_KEY)).toBe(newer);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('persists the latest board edits when the page closes before the debounce', () => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    const { out, unmount } = mount();
+    let boardId = '';
+    act(() => {
+      boardId = out.store!.create('Saved on close');
+      out.store!.addRef(boardId, 'r-cat');
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    const saved = JSON.parse(localStorage.getItem(BOARDS_STORAGE_KEY)!);
+    expect(saved.boards[0].name).toBe('Saved on close');
+    expect(saved.items[boardId][0].refId).toBe('r-cat');
     unmount();
     vi.useRealTimers();
   });
@@ -582,13 +641,19 @@ describe('main area', () => {
     expect(restoreItemsTo(state, removed, 10).items[MAIN_ID].map((i) => i.id)).toEqual(['m1']);
   });
 
-  it('places the first main card right of the tiles, then right of main content', () => {
+  it('places main cards near the origin without overlapping top-level tiles', () => {
     const s = seedBoards(1);
     const sofa = REFERENCE_BY_ID['r-sofa'];
-    const tilesRight = Math.max(...s.boards.map((b) => b.x + BOARD_TILE_W));
     const first = placeRefInMain([], s.boards, sofa, 'a');
-    expect(first.x).toBe(tilesRight + 60);
-    expect(placeRefInMain([{ ...first, z: 1 }], s.boards, sofa, 'b').x).toBe(first.x + first.w + 60);
+    const second = placeRefInMain([{ ...first, z: 1 }], s.boards, { ...sofa, w: sofa.w / 2 }, 'b');
+    const tiles = s.boards.map(({ x, y }) => ({ x, y, w: BOARD_TILE_W, h: BOARD_TILE_H }));
+    for (const [placed, obstacles] of [[first, tiles], [second, [...tiles, first]]] as const) {
+      expect(Math.hypot(placed.x + placed.w / 2, placed.y + placed.h / 2)).toBeLessThan(400);
+      for (const tile of obstacles) {
+        expect(placed.x + placed.w + 60 <= tile.x || placed.x >= tile.x + tile.w + 60 ||
+          placed.y + placed.h + 60 <= tile.y || placed.y >= tile.y + tile.h + 60).toBe(true);
+      }
+    }
   });
 
   const ref = (id: string, extra: Partial<Reference> = {}) => ({ id, ...extra }) as Reference;

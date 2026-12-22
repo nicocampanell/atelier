@@ -69,6 +69,7 @@ export function BoardsOverview({ store, camera, layerRef, focusId, focusing, fad
       },
       dragEnd: () => latest.current.onDragging(false),
       rename: (id, name) => latest.current.store.rename(id, name),
+      setCover: (id, refId) => latest.current.store.setCover(id, refId),
       remove: (id) => latest.current.store.remove(id),
       startRename: setRenamingId,
       drop: (id, refId) => {

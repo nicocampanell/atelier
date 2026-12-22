@@ -1,0 +1,62 @@
+import { refsStore } from '../refs/store';
+import { blobStore } from '../refs/idb';
+import type { Reference } from '../types';
+
+// Original files are immutable for a reference ID. Note edits only invalidate text.
+export function startIndex() {
+  const api = window.atelierSearch ?? window.atelierDesktop!;
+  const done = new Map<string,string>();
+  let running = false;
+  let pending = false;
+  async function index(ref: Reference) {
+    const { id, kind } = ref;
+    const text = [ref.title, ref.body, ref.thought, ref.source, ref.url, ...ref.tags].filter(Boolean).join('\n').slice(0,8192);
+    if (done.get(id) === text) return;
+    const row = { op:'index' as const, id, kind, text };
+    let payload: Parameters<typeof api.embed>[0] = row;
+    if (!done.has(id) && (kind === 'video' || kind === 'image')) {
+      try {
+        if (kind === 'video') {
+          const blob = await blobStore.get(id, 'orig');
+          if (!blob) throw new Error('Missing video');
+          const { videoInput } = await import('./videoInput');
+          payload = { ...row, video: await videoInput(blob) };
+        } else {
+          const blob = await blobStore.get(id, 'thumb') ?? await blobStore.get(id, 'orig');
+          if (!blob) throw new Error('Missing image');
+          payload = { ...row, bytes: new Uint8Array(await blob.arrayBuffer()) };
+        }
+      } catch {
+        // Still update the note. Leave media pending for the next retry.
+        await api.embed(row);
+        return;
+      }
+    }
+    await api.embed(payload);
+    done.set(id,text);
+  }
+  async function drain() {
+    pending = true;
+    if (running) return;
+    running = true;
+    try {
+      while (pending) {
+        pending = false;
+        const {list, byId} = refsStore.getSnapshot();
+        const ready = list.filter(r => r.userAdded && r.status === 'ready' && !r.ink);
+        for (const id of done.keys()) if (!byId[id]) done.delete(id);
+        await api.embed({op:'reconcile', ids:ready.map(r=>r.id)});
+        for (const ref of ready) {
+          if (pending) break;
+          try { await index(ref); }
+          catch { console.warn('Visual indexing unavailable. Keyword search is still available.'); }
+        }
+      }
+      window.dispatchEvent(new Event('atelier-index-ready'));
+    } catch { console.warn('Local search index unavailable.'); }
+    finally { running = false; }
+  }
+  api.onRetryIndex(drain);
+  refsStore.subscribe(drain);
+  void drain();
+}

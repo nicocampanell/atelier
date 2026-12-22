@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:desktop": "tsc -b && vite build --mode desktop --outDir dist-desktop",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",

@@ -289,6 +289,27 @@ describe('hydration', () => {
     vi.unstubAllGlobals();
   });
 
+  it('publishes a ready thumbnail while another cached image is still reading', async () => {
+    let finishRead!: (blob: Blob) => void;
+    const delayed = new Promise<Blob>((resolve) => { finishRead = resolve; });
+    const get = vi.spyOn(blobStore, 'get').mockImplementation((id) =>
+      id === 'u-fast' ? Promise.resolve(new Blob(['fast'])) : delayed,
+    );
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/cached');
+    put([entry({ id: 'u-fast', hasBlob: true }), entry({ id: 'u-slow', hasBlob: true })]);
+    const hydration = _resetForTests({ hydrate: true });
+    try {
+      await vi.waitFor(() => expect(refsStore.get('u-fast')?.thumbSrc).toBe('blob:test/cached'), { timeout: 200 });
+      expect(refsStore.get('u-slow')?.thumbSrc).toBeUndefined();
+    } finally {
+      finishRead(new Blob(['slow']));
+      await hydration;
+      get.mockRestore();
+      createObjectURL.mockRestore();
+    }
+    expect(refsStore.get('u-slow')?.thumbSrc).toBe('blob:test/cached');
+  });
+
   it('falls back to the original when an image has no thumbnail', async () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:test/only' }));
     await blobStore.put('u-nothumb', 'orig', new Blob(['o']));
@@ -338,6 +359,27 @@ describe('IndexedDB metadata', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('persists a captured thought without overwriting selected text and reloads both', async () => {
+    const note = row('u-desktop-note', 1, { kind: 'note', body: 'The original selection' });
+    table.set(note.id, note);
+    await _resetForTests({ hydrate: true });
+    expect(await refsInternal.saveCaptureThought(note.id, 'Why this matters')).toBe(true);
+    await _resetForTests({ hydrate: true });
+    expect(refsStore.get(note.id)).toMatchObject({ body: 'The original selection', thought: 'Why this matters' });
+  });
+
+  it('saves a screenshot thought without adding captured body text', async () => {
+    const screenshot = row('u-desktop-image', 1, { kind: 'image', body: undefined, hasBlob: true });
+    table.set(screenshot.id, screenshot);
+    await _resetForTests({ hydrate: true });
+    expect(await refsInternal.saveCaptureThought(screenshot.id, 'The blue corner')).toBe(true);
+    expect(table.get(screenshot.id)).toMatchObject({ thought: 'The blue corner', hasBlob: true });
+    expect(table.get(screenshot.id)?.body).toBeUndefined();
+    await _resetForTests({ hydrate: true });
+    expect(refsStore.get(screenshot.id)?.thought).toBe('The blue corner');
+    expect(refsStore.get(screenshot.id)?.body).toBeUndefined();
   });
 
   it('loads records newest first by seq', async () => {
@@ -393,6 +435,20 @@ describe('IndexedDB metadata', () => {
     expect([...table.keys()]).toEqual([r.id]);
   });
 
+  it('does not delete a restored reference when an earlier deletion fails', async () => {
+    table.set('u-restored', row('u-restored', 1));
+    await _resetForTests({ hydrate: true });
+    let finish!: (ok: boolean) => void;
+    vi.mocked(blobStore.metaWrite).mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = resolve; }));
+    const removed = refsInternal.purge('u-restored')!;
+    const deletion = _flushPersistForTests();
+    refsInternal.add({ ...removed, title: 'Restored' });
+    finish(false);
+    await deletion;
+    await _flushPersistForTests();
+    expect(table.get('u-restored')?.title).toBe('Restored');
+  });
+
   it('migrates localStorage once, removing the key only after the IndexedDB write', async () => {
     seedLocal([row('u-x', 0, { title: 'X' }), row('u-y', 0, { title: 'Y' })]);
     await _resetForTests({ hydrate: true });
@@ -435,5 +491,14 @@ describe('IndexedDB metadata', () => {
     await _flushPersistForTests();
     expect(stored().refs[0].title).toBe('new');
     expect(blobStore.metaWrite).not.toHaveBeenCalled();
+  });
+});
+
+describe('free text persistence', () => {
+  it('restores a valid text style and ignores an unknown one', async () => {
+    const { parseStoredRef } = await import('./store');
+    const data = { id: 'u-free-text', kind: 'note', title: '', source: 'Note', tags: [], color: '#fff', w: 240, h: 130, body: 'Hello' };
+    expect(parseStoredRef({ ...data, textStyle: 'large' })?.ref.textStyle).toBe('large');
+    expect(parseStoredRef({ ...data, textStyle: 'unknown' })?.ref.textStyle).toBeUndefined();
   });
 });

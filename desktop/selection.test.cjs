@@ -1,0 +1,47 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {selectionStore,webLink,region} = require('./selection.cjs');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+test('pending selections replay after restart with source context',async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-selection-'));
+  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+  const store=selectionStore(folder);
+  const item=await store.save({kind:'text',source:'Slack',value:'Ship the red version',url:'https://example.slack.com/archives/C123/p456'});
+  const restored=selectionStore(folder);
+  assert.equal((await restored.read(item.id)).text,'Ship the red version');
+  assert.deepEqual(await restored.pending(),[item.id]);
+  await restored.ack(item.id);
+  assert.deepEqual(await store.pending(),[]);
+  const file=path.join(folder,'draft.fig');
+  await fs.writeFile(file,'fixture');
+  const ref=await store.save({kind:'file',value:file});
+  assert.equal(ref.kind,'link');
+  assert.equal(ref.title,'draft.fig');
+  assert.equal((await store.save({kind:'text',value:'https://figma.com/design/abc'})).kind,'link');
+  await assert.rejects(store.read('../x'));
+  const link=path.join(folder,'link.fig');
+  await fs.symlink(file,link);
+  await assert.rejects(store.save({kind:'file',value:link}));
+});
+test('source URLs and region coordinates are constrained',()=>{
+  for (const url of ['file:///tmp/x','javascript:alert(1)','https://private@example.org']) assert.equal(webLink(url),undefined);
+  assert.equal(region({x:1,y:0,width:0,height:300}),undefined);
+  assert.equal(region({x:-520.5,y:0,width:42,height:300}).x,-520);
+});
+test('folders and package documents save as links; symlinks are rejected',async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-selection-'));
+  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+  const store=selectionStore(folder);
+  const pkg=path.join(folder,'Moodboard.pages');
+  await fs.mkdir(pkg);
+  const item=await store.save({kind:'file',value:pkg});
+  assert.equal(item.kind,'link');
+  assert.equal(item.title,'Moodboard.pages');
+  assert.equal(item.url,require('node:url').pathToFileURL(pkg).href);
+  assert.equal((await store.read(item.id)).kind,'link');
+  const dirLink=path.join(folder,'dir-link');
+  await fs.symlink(pkg,dirLink);
+  await assert.rejects(store.save({kind:'file',value:dirLink}));
+});

@@ -27,7 +27,7 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
     // Read the live DOM values so a blur that lands before React re-renders never loses text.
     const t = titleRef.current?.value ?? title;
     const b = bodyRef.current?.value ?? body;
-    updateNote(r.id, { title: t.trim() || 'Untitled note', body: b.trim() });
+    updateNote(r.id, { title: t.trim(), body: b.trim() });
     onDone();
   };
 
@@ -38,7 +38,7 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
   return (
     <div
       ref={rootRef}
-      className="note-edit"
+      className={r.textStyle ? 'note-edit note-edit--text' : 'note-edit'}
       data-no-drag
       onBlur={onBlur}
       onPointerDown={(e) => e.stopPropagation()}
@@ -51,7 +51,7 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
         }
       }}
     >
-      <input
+      {!r.textStyle && <input
         ref={titleRef}
         className="note-edit__title"
         value={title}
@@ -60,7 +60,7 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
         aria-label="Note title"
         spellCheck={false}
         onChange={(e) => setTitle(e.target.value)}
-      />
+      />}
       <textarea
         ref={bodyRef}
         className="note-edit__body"

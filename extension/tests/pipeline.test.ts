@@ -65,6 +65,17 @@ beforeEach(async () => {
 });
 
 describe("capture state machine", () => {
+  it("saves selected text as a note and reports oversized selections without sending", async () => {
+    mockFetch((url) => url.endsWith("/api/projects") ? projects() : env(save({ kind: "note", status: "ready" }), 202));
+    const message: CaptureMessage = { type: "atelier.capture", request: { kind: "text", text: "A useful quote" }, origin: { type: "toolbar" } };
+    const result = await run(message);
+    expect(result.states.map((s) => s.state)).toEqual(["sending", "ready"]);
+    expect(JSON.parse(calls.find((c) => c.init.method === "POST")!.init.body as string)).toEqual({ note: "A useful quote", projectId: "p1" });
+    calls = [];
+    const oversized = await run({ ...message, request: { kind: "text", text: "x".repeat(20_001) } });
+    expect(oversized.states[1]).toMatchObject({ state: "failed", retry: false });
+    expect(calls).toHaveLength(0);
+  });
   it("goes sending -> saved -> ready and names the project", async () => {
     let polls = 0;
     mockFetch((url, init) => {
@@ -153,6 +164,45 @@ describe("capture state machine", () => {
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBeTruthy();
     expect(keys[0]).toBe(keys[1]);
+  });
+
+  it("keeps the original board when settings change before retry", async () => {
+    let attempt = 0;
+    mockFetch((url, init) => {
+      if (url.endsWith("/api/projects")) return projects();
+      if (init.method === "POST") return ++attempt === 1 ? errEnv("x", "down", 503) : env(save({ status: "ready" }));
+      return env(save());
+    });
+    const { started } = await run(page());
+    await setSettings({ projectId: "p2", accessToken: "refreshed-token" });
+    const retry = await retryCapture(started!.reply.captureId, () => {});
+    await retry!.done;
+    const posts = calls.filter((call) => call.init.method === "POST");
+    expect(JSON.parse(posts[1]!.init.body as string).projectId).toBe("p1");
+    expect((posts[1]!.init.headers as Record<string, string>).authorization).toBe("Bearer refreshed-token");
+  });
+
+  it.each([
+    { email: "other@example.com", accessToken: "other-token" },
+    { serverUrl: "https://other.example.com" },
+  ])("does not retry a capture after switching accounts or servers", async (change) => {
+    mockFetch(() => errEnv("x", "down", 503));
+    const { started } = await run(page());
+    await setSettings(change);
+    const states: CaptureState[] = [];
+    const retry = await retryCapture(started!.reply.captureId, (state) => states.push(state));
+    await retry!.done;
+    expect(calls.filter((call) => call.init.method === "POST")).toHaveLength(1);
+    expect(states.at(-1)).toMatchObject({ state: "failed", retry: false });
+  });
+
+  it("does not suppress a hook action after signing in", async () => {
+    await setSettings({ accessToken: null, refreshToken: null });
+    mockFetch((url) => url.endsWith("/api/projects") ? projects() : env(save({ status: "ready" })));
+    const message = page({ dedupeKey: "pin:sign-in" });
+    expect((await run(message)).states[0]!.state).toBe("signed-out");
+    await setSettings();
+    expect((await run(message)).started).not.toBeNull();
   });
 
   it("drops hook captures when the site toggle is off", async () => {
@@ -283,5 +333,27 @@ describe("api client", () => {
     expect(calls).toHaveLength(2);
     expect((calls[1]!.init.headers as Record<string, string>).authorization).toBe("Bearer new-access");
     vi.doUnmock("../utils/supabase");
+  });
+
+  it("does not restore a signed-out session when an in-flight refresh finishes", async () => {
+    vi.resetModules();
+    vi.doMock("../utils/supabase", () => ({
+      supabase: { auth: { refreshSession: vi.fn(async () => {
+        await setSettings({ accessToken: null, refreshToken: null, email: null, projectId: null });
+        return { data: { session: { access_token: "new-access", refresh_token: "new-refresh" } }, error: null };
+      }) } },
+    }));
+    try {
+      const { apiFetch: fetchWithRefresh } = await import("../utils/api");
+      mockFetch(() => errEnv("unauthorized", "expired", 401));
+      await setSettings({ accessToken: "old", refreshToken: "r1" });
+      const result = await fetchWithRefresh({ serverUrl: "http://localhost:3000", accessToken: "old", refreshToken: "r1" }, "/api/projects");
+      expect(result).toMatchObject({ ok: false, error: { status: 401 } });
+      expect(calls).toHaveLength(1);
+      const stored = (await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] as { accessToken: string | null };
+      expect(stored.accessToken).toBeNull();
+    } finally {
+      vi.doUnmock("../utils/supabase");
+    }
   });
 });

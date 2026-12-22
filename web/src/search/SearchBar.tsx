@@ -32,7 +32,7 @@ const SEARCH_TEXT = new WeakMap<Reference, string>();
 const haystack = (r: Reference) => {
   let text = SEARCH_TEXT.get(r);
   if (text === undefined) {
-    text = [r.title, r.tags.join(' '), r.source, r.body ?? ''].join(' ').toLowerCase();
+    text = [r.title, r.tags.join(' '), r.source, r.url ?? '', r.body ?? '', r.thought ?? ''].join(' ').toLowerCase();
     SEARCH_TEXT.set(r, text);
   }
   return text;
@@ -46,8 +46,14 @@ export function filterReferences(
   serverIds?: readonly string[],
 ): Reference[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const eligible = tags.length ? list.filter((ref) => tags.every((tag) => ref.tags.includes(tag))) : list;
-  const byServerId = new Map(serverIds?.length ? eligible.filter((r) => r.serverId).map((r) => [r.serverId, r]) : []);
+  const eligible = list.filter((ref) => !ref.ink && tags.every((tag) => ref.tags.includes(tag)));
+  const byServerId = new Map<string, Reference>();
+  if (serverIds?.length) {
+    for (const ref of eligible) {
+      byServerId.set('local:' + ref.id, ref);
+      if (ref.serverId) byServerId.set(ref.serverId, ref);
+    }
+  }
   const ranked = serverIds?.flatMap((id) => {
     const ref = byServerId.get(id);
     return ref ? [ref] : [];
@@ -72,18 +78,32 @@ const SERVER_SEARCH_DELAY_MS = 600;
 export function useSearchMatches(query: string, kind?: ReferenceKind) {
   const q = query.trim();
   const backendStatus = useBackendStatus();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!(window.atelierSearch ?? window.atelierDesktop) || !q) return;
+    const refresh = () => setRevision(previous => previous + 1);
+    window.addEventListener('atelier-index-ready', refresh);
+    return () => window.removeEventListener('atelier-index-ready', refresh);
+  }, [q]);
   const [matches, setMatches] = useState<{ query: string; kind?: ReferenceKind; ids: string[] }>();
   useEffect(() => {
-    if (!q || backendStatus !== 'connected') return;
+    const desktop = (window.atelierSearch ?? window.atelierDesktop);
+    if (!q || (!desktop && backendStatus !== 'connected')) return;
     let live = true;
     const timer = window.setTimeout(() => {
+      if (desktop) {
+        void desktop.embed({ op: 'search', query: q, kind }).then(ids => {
+          if (live) setMatches({ query: q, kind, ids: ids.map(id => 'local:' + id) });
+        }).catch(() => { /* Word matching remains available offline. */ });
+        return;
+      }
       void searchSaves(q, kind ? SEARCH_KINDS[kind] : undefined).then((data) => {
         if (live) setMatches({ query: q, kind, ids: [...data.hits, ...data.weaker].map((hit) => hit.save.id) });
       }).catch(() => {});
     }, SERVER_SEARCH_DELAY_MS);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [q, kind, backendStatus]);
-  return backendStatus === 'connected' && q && matches?.query === q && matches.kind === kind ? matches.ids : undefined;
+  }, [q, kind, backendStatus, revision]);
+  return ((window.atelierSearch ?? window.atelierDesktop) || backendStatus === 'connected') && q && matches?.query === q && matches.kind === kind ? matches.ids : undefined;
 }
 
 /** Beyond the measured video: a subtle top-to-bottom clip reveal of the panel. Set to false to drop it. */

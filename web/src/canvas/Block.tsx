@@ -3,9 +3,10 @@ import { ExternalLink, Folder, Link as LinkIcon, Video } from 'lucide-react';
 import type { BoardItem } from '../types';
 import { BoardPreview } from '../boards/BoardPreview';
 import { PREVIEW_H, PREVIEW_W } from '../boards/geometry';
-import { LINK_SIZE, ensureOriginal, linkImageHeight, refsInternal, useReference } from '../refs/store';
+import { LINK_SIZE, ensureOriginal, countReferences, linkImageHeight, refsInternal, useReference } from '../refs/store';
 import { NoteEditor } from '../add/NoteEditor';
 import { StatusOverlay } from '../add/StatusOverlay';
+import { InkSvg } from './InkSvg';
 import { FRAME_PAD } from './surfaceBridge';
 import './canvas.css';
 
@@ -59,11 +60,13 @@ interface ShellProps extends BlockHandlers {
   inert: boolean;
   phase?: 'enter' | 'exit';
   delay?: number;
+  /** World px cleared around the card for Surface Field. Freestanding text uses 0. */
+  pad?: number;
   children: ReactNode;
 }
 
 /** The positioned, focusable, draggable root shared by every block kind. */
-function Shell({ item, className, label, selected, inert, phase, delay, children, ...h }: ShellProps) {
+function Shell({ item, className, label, selected, inert, phase, delay, pad = FRAME_PAD, children, ...h }: ShellProps) {
   return (
     <div
       className={className}
@@ -74,11 +77,12 @@ function Shell({ item, className, label, selected, inert, phase, delay, children
       role="group"
       aria-label={label}
       style={{
-        left: item.x - FRAME_PAD,
-        top: item.y - FRAME_PAD,
-        width: item.w + FRAME_PAD * 2,
-        height: item.h + FRAME_PAD * 2,
+        left: item.x - pad,
+        top: item.y - pad,
+        width: item.w + pad * 2,
+        height: item.h + pad * 2,
         zIndex: item.z,
+        ['--frame-pad' as string]: `${pad}px`,
         ...(phase ? ({ '--delay': `${delay ?? 0}ms` } as CSSProperties) : null),
       }}
       onPointerDown={(e) => h.onPointerDown(e, item.id)}
@@ -144,7 +148,7 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
           <div className="block__board-meta">
             <Folder className="block__board-icon" size={14} strokeWidth={2} aria-hidden="true" />
             <span className="block__board-name">{name}</span>
-            <span className="block__board-count">· {items.length}</span>
+            <span className="block__board-count">· {countReferences(items)}</span>
           </div>
         </div>
       </Shell>
@@ -160,10 +164,32 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
     }
   };
 
-  const cls = ['block', `block--${pictured ? 'image' : ref.kind}`, ref.status === 'failed' && 'is-failed', ...state, lowDetail && 'is-lod'].filter(Boolean).join(' ');
+  const cls = ['block', `block--${ref.ink ? 'ink' : ref.textStyle ? 'text' : pictured ? 'image' : ref.kind}`, ref.status === 'failed' && 'is-failed', ...state, lowDetail && 'is-lod'].filter(Boolean).join(' ');
+
+  if (ref.ink) {
+    return (
+      <Shell {...shell} className={cls} label="Drawing" pad={0}>
+        <InkSvg ink={ref.ink} w={ref.w} h={ref.h} interactive />
+      </Shell>
+    );
+  }
+
+  // Freestanding text: no card chrome, no frame pad — just the glyphs.
+  if (ref.textStyle) {
+    const fontSize = ({ small: 16, medium: 24, large: 36 }[ref.textStyle]) * item.w / ref.w;
+    return (
+      <Shell {...shell} className={cls} label={ref.title || ref.body || 'Text'} pad={0}>
+        {editing && ref.userAdded ? (
+          <NoteEditor reference={ref} onDone={() => onEditDone?.()} />
+        ) : (
+          <div className="block__free-text" style={{ fontSize }}>{ref.body || 'Text'}</div>
+        )}
+      </Shell>
+    );
+  }
 
   return (
-    <Shell {...shell} className={cls} label={ref.title}>
+    <Shell {...shell} className={cls} label={ref.title || ref.body || 'Text'}>
       <div
         className="block__card"
         title={ref.status === 'failed' ? ref.error : undefined}
@@ -209,7 +235,7 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
         {ref.kind === 'note' && editing && ref.userAdded && <NoteEditor reference={ref} onDone={() => onEditDone?.()} />}
         {ref.kind === 'note' && !(editing && ref.userAdded) && (
           <div className="block__note">
-            <div className="block__note-title">{ref.title}</div>
+            {ref.title && <div className="block__note-title">{ref.title}</div>}
             <p className="block__note-body">{ref.body}</p>
           </div>
         )}

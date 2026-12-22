@@ -1,0 +1,6 @@
+{"indexed":100,"unavailable":0,"failed":0}
+{"indexed":102,"unavailable":0,"failed":1}
+Backfill finished { indexed: 102, unavailable: 0, failed: 1 }
+{"indexed":1,"unavailable":0,"failed":0}
+Backfill finished { indexed: 1, unavailable: 0, failed: 0 }
+Backfill fixture verified pagination, partial failure exit, and successful rerun of just the failed row.

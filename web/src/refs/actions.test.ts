@@ -40,3 +40,15 @@ describe('addNote with an empty body', () => {
     expect(addNote('   ').ok).toBe(false);
   });
 });
+
+describe('optional note titles', () => {
+  it('keeps a title empty when saving a note body', async () => {
+    const { addNote, updateNote } = await import('./actions');
+    const { refsStore } = await import('./store');
+    const result = addNote('', 'Untitled note');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    updateNote(result.ref.id, { title: '', body: '• First\n• Second' });
+    expect(refsStore.get(result.ref.id)).toMatchObject({ title: '', body: '• First\n• Second' });
+  });
+});

@@ -30,7 +30,7 @@ export interface Save {
 }
 
 export interface ServerProject { id: string; name: string; createdAt: string; updatedAt: string }
-export interface ServerBoard { id: string; camera: { x: number; y: number; zoom: number }; items: { id: string; type: 'save' | 'note'; saveId: string | null; text: string | null; x: number; y: number; w: number; h: number; z: number }[] }
+export interface ServerBoard { id: string; camera: { x: number; y: number; zoom: number }; items: { id: string; type: 'save' | 'note' | 'ink'; saveId: string | null; text: string | null; x: number; y: number; w: number; h: number; z: number }[] }
 
 export interface SavesPage {
   saves: Save[];

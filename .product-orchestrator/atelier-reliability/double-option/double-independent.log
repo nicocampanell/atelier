@@ -1,0 +1,50 @@
+cmp native/atelier-capture matched
+cmp capture-controller.cjs matched
+cmp preload.cjs matched
+cmp main.cjs matched
+cmp notch-preload.cjs matched
+cmp notch-window.cjs matched
+cmp capture.cjs matched
+cmp selection.cjs matched
+Packaged native --self-test exit 0
+3b47b65fbbd6b8dc0904b4b760cf140d20b321305b3101ee2183f3b220b7539e  desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/native/atelier-capture
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+AssertionError [ERR_ASSERTION]: Selector failed to dismiss
+
+0 !== 1
+
+    at /Users/nicocampanell/Documents/altelier/desktop/option-smoke.cjs:56:14 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 0,
+  expected: 1,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+Sun Dec 13 14:52:56 CST 2026
+cmp native/atelier-capture matched
+cmp capture-controller.cjs matched
+cmp preload.cjs matched
+cmp main.cjs matched
+cmp notch-preload.cjs matched
+cmp notch-window.cjs matched
+cmp capture.cjs matched
+cmp selection.cjs matched
+Packaged native --self-test exit 0
+683455bd2b1c63446799ffc5e45609de6f82d445fba795d1f0da1abc5c21db38  desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/native/atelier-capture
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 185.153375
+PASS: visible and dismissed 1
+PASS: visible and dismissed 2
+PASS: visible and dismissed 3
+PASS: visible and dismissed 4
+PASS: visible and dismissed 5
+PASS: five double-taps, no activation for single Option or Option+ArrowLeft.

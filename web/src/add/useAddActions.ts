@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Board } from '../state/board';
 import { MAIN_ID, type BoardsStore } from '../state/contracts';
-import { markMainSeen } from '../state/boards';
-import type { Reference } from '../types';
+import { markMainSeen, nextReferenceCenter } from '../state/boards';
+import type { BoardItem, Reference } from '../types';
 import type { CameraApi } from '../canvas/useCamera';
-import { useReferences } from '../refs/store';
+import { refsInternal, refsStore, useReferences } from '../refs/store';
 import { addImageFile, addVideoFile, addLink, addNote, removeRef } from '../refs/actions';
+import { saveDesktopCapture } from '../refs/desktopCapture';
 import type { ToastsApi } from './UndoToast';
 
-const STACK_STEP = 24;
-const ROW_GAP = 24;
 const ADD_MS = 5000;
 const DELETE_MS = 6000;
 
@@ -17,7 +16,7 @@ export type Point = { x: number; y: number };
 
 /** Where a new reference goes. */
 export type Target =
-  | { type: 'board'; at: Point | null } // onto the live board: at the point, or the viewport centre
+  | { type: 'board'; at: Point | null } // onto the live board: at a chosen point or near the visible center
   | { type: 'tile'; boardId: string } // onto one overview board
   | { type: 'library' }; // into the library only
 
@@ -34,7 +33,7 @@ interface Ctx {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function summary(refs: Reference[]): string {
-  if (refs.length === 1) return `“${refs[0].title}”`;
+  if (refs.length === 1) return refs[0].title ? `“${refs[0].title}”` : 'text';
   const kind = refs.every((r) => r.kind === refs[0].kind) ? refs[0].kind : null;
   return kind ? plural(refs.length, kind, kind === 'image' ? 'images' : `${kind}s`) : `${refs.length} references`;
 }
@@ -80,20 +79,12 @@ export function useAddActions(ctx: Ctx) {
 
   const place = useCallback((refs: Reference[], at: Point | null) => {
     const { live, camera } = cur.current;
-    const total = refs.reduce((s, r) => s + r.w, 0) + ROW_GAP * (refs.length - 1);
-    let { x, y } = at ?? camera.center();
-    if (!at) {
-      // Same diagonal stepping as the search "add": never land exactly on an existing block.
-      const taken = (px: number, py: number) => live.items.some((i) => Math.hypot(i.x + i.w / 2 - px, i.y + i.h / 2 - py) < 12);
-      while (taken(x, y)) {
-        x += STACK_STEP;
-        y += STACK_STEP;
-      }
-    }
-    let left = x - total / 2;
-    for (const r of refs) {
-      live.add(r.id, left + r.w / 2, y);
-      left += r.w + ROW_GAP;
+    const center = at ?? camera.center();
+    const occupied: Pick<BoardItem, 'x' | 'y' | 'w' | 'h'>[] = [...live.items];
+    for (const [index, r] of refs.entries()) {
+      const { x, y } = index === 0 && at ? at : nextReferenceCenter(occupied, r, center);
+      live.add(r.id, x, y);
+      occupied.push({ x: x - r.w / 2, y: y - r.h / 2, w: r.w, h: r.h });
       if (r.status === 'saving') provisional.current.add(r.id);
     }
   }, []);
@@ -145,6 +136,44 @@ export function useAddActions(ctx: Ctx) {
     (at?: Point): Target => (at ? { type: 'board', at } : cur.current.inBoard ? { type: 'board', at: null } : { type: 'tile', boardId: MAIN_ID }),
     [],
   );
+
+  const capturing = useRef(new Map<string, Promise<Reference>>());
+  useEffect(() => {
+    const desktop = window.atelierDesktop;
+    if (!desktop) return;
+    const receive = async (capture: DesktopCapture) => {
+      if (capturing.current.has(capture.id)) return;
+      const saved = saveDesktopCapture(capture);
+      capturing.current.set(capture.id, saved);
+      try {
+        const alreadySaved = !!refsStore.get(`u-desktop-${capture.id}`);
+        const ref = await saved;
+        if (!alreadySaved) {
+          land([ref], defaultTarget());
+        }
+        desktop.ackCapture(capture.id);
+      } catch (error) {
+        desktop.failCapture(capture.id);
+        cur.current.toasts.push({
+          kind: 'error',
+          text: error instanceof Error ? error.message : 'Could not save this capture.',
+          actions: [{ label: 'Retry', run: () => { void receive(capture); } }],
+          ms: 30000,
+        });
+      } finally {
+        capturing.current.delete(capture.id);
+      }
+    };
+    const offCapture = desktop.onCapture((capture) => { void receive(capture); });
+    const offThought = desktop.onThought(async ({ id, note }) => {
+      if (!/^[a-z0-9-]{1,64}$/i.test(id) || typeof note !== 'string' || note.length > 100_000) return false;
+      try {
+        await capturing.current.get(id);
+        return await refsInternal.saveCaptureThought(`u-desktop-${id}`, note);
+      } catch { return false; }
+    });
+    return () => { offCapture(); offThought(); };
+  }, [defaultTarget, land]);
 
   const addFiles = useCallback(
     (files: File[], target?: Target) => {
@@ -199,6 +228,16 @@ export function useAddActions(ctx: Ctx) {
     land([r.ref], target);
   }, [land, defaultTarget]);
 
+  const newText = useCallback((at?: Point) => {
+    const r = addNote('', 'Untitled note');
+    if (!r.ok) return;
+    // Compact free-text footprint — notes use a card size; canvas text should not.
+    refsInternal.update(r.ref.id, { textStyle: 'medium', title: '', w: 160, h: 36, color: 'transparent' });
+    const target = defaultTarget(at);
+    if (target.type === 'board') pendingEdit.current = r.ref.id;
+    land([{ ...r.ref, textStyle: 'medium', title: '', w: 160, h: 36, color: 'transparent' }], target);
+  }, [land, defaultTarget]);
+
   /** Delete references from the library (and every board), with a 6 s Undo before it is final. */
   const deleteRefs = useCallback((ids: string[]) => {
     const { store, live, toasts } = cur.current;
@@ -235,6 +274,7 @@ export function useAddActions(ctx: Ctx) {
     addLinkUrl,
     addPastedLink,
     newNote,
+    newText,
     deleteRefs,
     editingItemId,
     stopEditing: useCallback(() => setEditingItemId(null), []),

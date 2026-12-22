@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { ImagePlus, LayoutGrid, Link as LinkIcon, Plug, Plus, StickyNote } from 'lucide-react';
+import { Scan, ImagePlus, LayoutGrid, Link as LinkIcon, Plug, Plus, StickyNote, Type } from 'lucide-react';
 import type { BackendStatus } from '../refs/contracts';
 import './add.css';
 
@@ -8,12 +8,15 @@ interface Props {
   onUpload(): void;
   onLink(): void;
   onNote(): void;
+  onText(): void;
   onConnect(): void;
   /** Context-menu mode: show only the menu, fixed at this client point. */
   at?: { x: number; y: number };
   onClose?(): void;
   /** Context-menu mode only: nest a new board here. */
   onBoard?(): void;
+  /** When true, New board packs the current multi-selection into the board. */
+  boardFromSelection?: boolean;
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -21,7 +24,7 @@ const MOD = isMac ? '⌘' : 'Ctrl+';
 const SHIFT = isMac ? '⇧' : 'Shift+';
 
 /** Round "+" in the header with a small menu of ways to add a reference. */
-export function AddMenu({ status, onUpload, onLink, onNote, onConnect, at, onClose, onBoard }: Props) {
+export function AddMenu({ status, onUpload, onLink, onNote, onText, onConnect, at, onClose, onBoard, boardFromSelection }: Props) {
   const [open, setOpen] = useState(false);
   const isOpen = open || !!at;
   const close = () => (at ? onClose?.() : setOpen(false));
@@ -118,16 +121,28 @@ export function AddMenu({ status, onUpload, onLink, onNote, onConnect, at, onClo
             <span className="add__label">New note</span>
             <kbd className="add__kbd" aria-hidden="true">{MOD}{SHIFT}N</kbd>
           </button>
+          <button type="button" role="menuitem" className="add__item" onClick={() => choose(onText)}>
+            <Type size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span className="add__label">New text</span>
+            <kbd className="add__kbd" aria-hidden="true">T</kbd>
+          </button>
           {onBoard && (
             <button type="button" role="menuitem" className="add__item" onClick={() => choose(onBoard)}>
               <LayoutGrid size={16} strokeWidth={1.75} aria-hidden="true" />
-              <span className="add__label">New board</span>
+              <span className="add__label">{boardFromSelection ? 'New board from selection' : 'New board'}</span>
             </button>
           )}
           <div className="add__sep" role="separator" />
+          {window.atelierDesktop ? (
+            <button type="button" role="menuitem" className="add__item" onClick={() => choose(() => window.atelierDesktop?.captureRegion())}>
+              <Scan size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span className="add__label">Capture region…</span>
+              <kbd className="add__kbd" aria-hidden="true">⌥⇧R</kbd>
+            </button>
+          ) : (
           <button type="button" role="menuitem" className="add__item" onClick={() => choose(onConnect)}>
             <Plug size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span className="add__label">Connect backend…</span>
+            <span className="add__label">{window.atelierSearch ? 'Cloud library…' : 'Connect backend…'}</span>
             {connected && (
               <span className="add__state">
                 <span className="add__dot add__dot--inline" aria-hidden="true" />
@@ -135,6 +150,7 @@ export function AddMenu({ status, onUpload, onLink, onNote, onConnect, at, onClo
               </span>
             )}
           </button>
+          )}
         </div>
       )}
     </div>

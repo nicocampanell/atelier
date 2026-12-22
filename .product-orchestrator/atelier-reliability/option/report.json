@@ -1,0 +1,26 @@
+{
+  "snapshot": "985bee78df39b50853ef8b07ba7bd59f0e291791b1d2528507a37e255d1e67aa",
+  "reviewer": "/root/review_capture",
+  "checks": {
+    "O1": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/option/option-independent.log",
+      "sha256": "f2cc956af5281851bb0757b252b6f6bf6d077be7cad1f8656a525bc47326783f"
+    },
+    "O2": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/option/option-current.log",
+      "sha256": "f812ac3450efc28a8c629fb668aa839f6089875f0310266266f69595055aa819"
+    },
+    "O3": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/option/option-verified-restart.log",
+      "sha256": "e3375b932433e57000ce9bacd07db7d9b3f41292cf844e5ad61acfe3ae6c2f2b"
+    },
+    "O4": {
+      "status": "blocked",
+      "evidence": ".product-orchestrator/atelier-reliability/option/run.md",
+      "sha256": "dd15ac0153c41f998dac0b4a3ede5b9da5ab6aa2d4ad3a5f39696b88a16df269"
+    }
+  }
+}

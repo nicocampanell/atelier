@@ -1,7 +1,7 @@
 // Authenticated fetch client. Access token only goes in the Authorization header.
 import type { ApiResult } from "../../lib/types";
 import type { ExtensionSettings } from "../lib/contracts";
-import { setSettings } from "./settings";
+import { getSettings, setSettings } from "./settings";
 import { supabase } from "./supabase";
 
 export interface ApiError {
@@ -26,10 +26,14 @@ export function isRetryableStatus(status: number): boolean {
 
 type AuthSettings = Pick<ExtensionSettings, "serverUrl" | "accessToken" | "refreshToken">;
 
-async function refreshOnce(refreshToken: string): Promise<{ accessToken: string; refreshToken: string } | null> {
+async function refreshOnce(settings: AuthSettings): Promise<{ accessToken: string; refreshToken: string } | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+  if (!settings.refreshToken) return null;
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: settings.refreshToken });
   if (error || !data.session) return null;
+  // A delayed refresh must not restore credentials after sign-out or an account switch.
+  const current = await getSettings();
+  if (current.serverUrl !== settings.serverUrl || current.refreshToken !== settings.refreshToken || current.accessToken !== settings.accessToken) return null;
   const next = { accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
   await setSettings(next);
   return next;
@@ -72,7 +76,7 @@ export async function apiFetch<T>(
   }
 
   if (res.status === 401 && !retried && settings.refreshToken) {
-    const next = await refreshOnce(settings.refreshToken);
+    const next = await refreshOnce(settings);
     if (next) return apiFetch({ ...settings, ...next }, path, init, true);
   }
 

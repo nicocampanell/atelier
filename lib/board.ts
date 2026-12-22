@@ -8,6 +8,7 @@ import type { Board, BoardItem } from "./types";
 // Cap at PostgREST default max_rows (1000); raise db-max-rows in Supabase to go higher.
 export const MAX_BOARD_ITEMS = 1000;
 const MAX_NOTE_CHARS = 20_000;
+const MAX_INK_CHARS = 200_000;
 const DEFAULT_CAMERA = { x: 0, y: 0, zoom: 1 };
 
 interface ItemRow {
@@ -25,7 +26,7 @@ interface ItemRow {
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const bad = (msg: string) => new ApiError(400, "bad_request", msg);
 
-function parseBoard(body: unknown): { camera: Board["camera"]; items: BoardItem[] } {
+export function parseBoard(body: unknown): { camera: Board["camera"]; items: BoardItem[] } {
   if (!body || typeof body !== "object") throw bad("Expected a board object.");
   const b = body as Record<string, unknown>;
 
@@ -48,7 +49,7 @@ function parseBoard(body: unknown): { camera: Board["camera"]; items: BoardItem[
     if (typeof it.id !== "string" || !it.id || it.id.length > 200) throw bad(`items[${i}].id must be a non-empty string.`);
     if (seen.has(it.id)) throw bad(`Duplicate item id "${it.id.slice(0, 40)}".`);
     seen.add(it.id);
-    if (it.type !== "save" && it.type !== "note") throw bad(`items[${i}].type must be "save" or "note".`);
+    if (it.type !== "save" && it.type !== "note" && it.type !== "ink") throw bad(`items[${i}].type must be "save", "note" or "ink".`);
     for (const k of ["x", "y", "w", "h", "z"] as const) {
       if (!fin(it[k])) throw bad(`items[${i}].${k} must be a finite number.`);
     }
@@ -58,6 +59,10 @@ function parseBoard(body: unknown): { camera: Board["camera"]; items: BoardItem[
       if (typeof it.saveId !== "string" || !it.saveId || it.saveId.length > 200) throw bad(`items[${i}].saveId must be a string.`);
       saveId = it.saveId;
       if (it.text !== undefined && it.text !== null && typeof it.text !== "string") throw bad(`items[${i}].text must be a string or null.`);
+    } else if (it.type === "ink") {
+      if (it.saveId !== undefined && it.saveId !== null) throw bad(`items[${i}].saveId must be null for drawings.`);
+      if (typeof it.text !== "string" || !it.text || it.text.length > MAX_INK_CHARS) throw bad(`items[${i}].text must be a drawing up to ${MAX_INK_CHARS} characters.`);
+      text = it.text;
     } else {
       if (it.saveId !== undefined && it.saveId !== null) throw bad(`items[${i}].saveId must be null for notes.`);
       if (it.text !== undefined && it.text !== null) {
@@ -175,7 +180,7 @@ export async function putBoard(userId: string, body: unknown, projectId?: string
     if (error) sbError(error);
     for (const row of data ?? []) live.add(row.id);
   }
-  const kept = items.filter((i) => i.type === "note" || live.has(i.saveId as string));
+  const kept = items.filter((i) => i.type !== "save" || live.has(i.saveId as string));
 
   // ponytail: no multi-statement tx via supabase-js; replace items in two steps (single-user).
   const { error: uErr } = await db()

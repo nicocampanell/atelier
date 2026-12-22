@@ -1,0 +1,12 @@
+{
+  "criteria_revision": "1",
+  "required": ["V1", "V2", "V3", "V4"],
+  "inputs": [
+    ".product-orchestrator/atelier-video/contract.json",
+    "app/api/saves", "app/api/assets", "app/api/search", "lib",
+    "extension/entrypoints", "extension/lib", "extension/utils", "extension/tests", "extension/wxt.config.ts", "extension/pnpm-lock.yaml",
+    "web/src", "web/package-lock.json",
+    "mcp/src", "mcp/pnpm-lock.yaml",
+    ".paseo/plugins/playbooks"
+  ]
+}

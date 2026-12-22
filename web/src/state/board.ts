@@ -33,6 +33,9 @@ const topZ = (items: BoardItem[]) => items.reduce((m, i) => Math.max(m, i.z), 0)
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 type Box = Pick<BoardItem, 'x' | 'y' | 'w' | 'h'>;
 
+/** The smallest side a resize may reach. A drawing can be one flat line, so its long side is what counts. */
+export const minResize = (o: { w: number; h: number }, ink: boolean) => (ink ? (24 * Math.min(o.w, o.h)) / Math.max(o.w, o.h) : 40);
+
 /** Aspect-locked resize from a corner dragged by (dx, dy) world px; the opposite corner stays put. */
 export function resizeFromCorner(o: Box, corner: Corner, dx: number, dy: number, min = 40): Box {
   const sx = corner[1] === 'r' ? 1 : -1;

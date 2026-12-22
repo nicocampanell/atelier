@@ -1,6 +1,8 @@
 // Shared contracts between the canvas and search modules. Do not change shapes
 // without updating both sides.
 
+import type { Ink } from './canvas/ink';
+
 export type ReferenceKind = 'image' | 'video' | 'note' | 'link';
 
 /** Lifecycle of a user-added reference. Seed references have no status. */
@@ -25,6 +27,12 @@ export interface Reference {
   src?: string;
   /** Body text for notes; short description for links. */
   body?: string;
+  /** The person's own thought about a captured reference, distinct from captured content. */
+  thought?: string;
+  /** Canvas text is displayed without a note card. */
+  textStyle?: 'small' | 'medium' | 'large';
+  /** A freehand drawing: canvas-only, so it stays out of the library and search. */
+  ink?: Ink;
   /** Natural size in world px at zoom 1. Preserve aspect ratio for images. */
   w: number;
   h: number;

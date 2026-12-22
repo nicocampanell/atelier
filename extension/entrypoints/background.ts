@@ -8,6 +8,7 @@ import type { BackgroundMessage, OverlayCommand } from "../utils/messages";
 
 const OVERLAY_SCRIPT = "/content-scripts/overlay.js";
 const MENU_PAGE = "atelier-save-page";
+const MENU_TEXT = "atelier-save-text";
 const MENU_IMAGE = "atelier-save-image";
 const MENU_VIDEO = "atelier-save-video";
 const MENU_REGION = "atelier-save-region";
@@ -92,8 +93,32 @@ export async function runTool(tab: Browser.tabs.Tab, tool: Tool): Promise<void> 
     return;
   }
   if (tool === "page") {
+    let selected = "";
+    try {
+      const results = await browser.scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        func: () => {
+          const active = document.activeElement;
+          const focused = document.hasFocus();
+          if (active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement) return { text: "", focused: false };
+          if (active instanceof HTMLInputElement && active.type === "password") return { text: "", focused };
+          if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+            return { text: active.value.slice(active.selectionStart ?? 0, active.selectionEnd ?? 0), focused };
+          }
+          return { text: window.getSelection()?.toString() ?? "", focused };
+        },
+      });
+      const focused = results.find(({ result }) => result?.focused)?.result;
+      if (!focused && results.some(({ result }) => result?.text.trim())) {
+        emit({ state: "failed", captureId: crypto.randomUUID(), message: "Couldn't identify the selected text. Right-click it and choose Save selected text to Atelier.", retry: false }, { tabId: tab.id, windowId: tab.windowId });
+        return;
+      }
+      selected = focused?.text ?? "";
+    } catch {
+      // Pages that disallow script injection can still be saved as links.
+    }
     await capture(
-      { type: "atelier.capture", request: { kind: "page", url: tab.url, title: tab.title }, origin: { type: "toolbar" } },
+      { type: "atelier.capture", request: selected.trim() ? { kind: "text", text: selected } : { kind: "page", url: tab.url, title: tab.title }, origin: { type: "toolbar" } },
       { tabId: tab.id, windowId: tab.windowId },
     );
     return;
@@ -121,7 +146,14 @@ export async function handleMenuClick(info: Browser.contextMenus.OnClickData, ta
   if (!tab || tab.id === undefined) return;
   const ctx = { tabId: tab.id, windowId: tab.windowId };
   const pageUrl = info.pageUrl ?? tab.url;
-  if (id === MENU_PAGE) return void (await runTool(tab, "page"));
+  if (id === MENU_TEXT && info.selectionText?.trim()) {
+    await capture({ type: "atelier.capture", request: { kind: "text", text: info.selectionText }, origin: { type: "menu" } }, ctx);
+    return;
+  }
+  if (id === MENU_PAGE && isWebUrl(tab.url)) {
+    await capture({ type: "atelier.capture", request: { kind: "page", url: tab.url, title: tab.title }, origin: { type: "menu" } }, ctx);
+    return;
+  }
   if (id === MENU_REGION) return void (await runTool(tab, "region"));
   if (id === MENU_VIDEO && isWebUrl(pageUrl)) {
     const videoUrl = info.srcUrl ?? "";
@@ -157,6 +189,7 @@ async function openPopup() {
 function createMenus() {
   void browser.contextMenus.removeAll().then(() => {
     browser.contextMenus.create({ id: MENU_PAGE, title: "Save page to Atelier", contexts: ["page", "selection"] });
+    browser.contextMenus.create({ id: MENU_TEXT, title: "Save selected text to Atelier", contexts: ["selection"] });
     browser.contextMenus.create({ id: MENU_IMAGE, title: "Save image to Atelier", contexts: ["image"] });
     browser.contextMenus.create({ id: MENU_VIDEO, title: "Save video to Atelier", contexts: ["video"] });
     browser.contextMenus.create({ id: MENU_REGION, title: "Save region to Atelier", contexts: ["page", "selection", "image"] });

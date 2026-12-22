@@ -1,0 +1,31 @@
+{
+  "snapshot": "3d7ec7b369c269616cbc176a2977d2dbfa56c4a28dab6b01382e78733d5f43bd",
+  "reviewer": "/root/review_capture",
+  "checks": {
+    "D1": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/double-option/double-independent.log",
+      "sha256": "f4e47f1cd0c7101bccabbac6f348ef6bb50034fbea19e9efbeb13c304ad5c9ba"
+    },
+    "D2": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/double-option/double-loop.log",
+      "sha256": "28ad23ba35a611e645142727110dd715037e6b043d71921f18bc444c8cabd407"
+    },
+    "D3": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/double-option/double-loop2.log",
+      "sha256": "28ad23ba35a611e645142727110dd715037e6b043d71921f18bc444c8cabd407"
+    },
+    "D4": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/double-option/double-restart.log",
+      "sha256": "67d6a68d598e4c7d6866ce04e66c0cbd1766fafaa17647ee4ae5bd202a816d1c"
+    },
+    "D5": {
+      "status": "blocked",
+      "evidence": ".product-orchestrator/atelier-reliability/double-option/run.md",
+      "sha256": "49c6f297b8d05f99e3d7ff03d1ee417e0353bc16427591952dcf5f2df83c5e45"
+    }
+  }
+}

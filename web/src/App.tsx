@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './canvas/Canvas';
+import { loadPen, savePen, type Pen } from './canvas/ink';
+import { TOOL_KEYS, ToolBar, type Tool } from './canvas/ToolBar';
 import { isTypingTarget, useCamera } from './canvas/useCamera';
 import { useViewBoard } from './state/board';
-import { useBoard, useBoards } from './state/boards';
+import { nextReferenceCenter, useBoard, useBoards } from './state/boards';
 import { MAIN_ID } from './state/contracts';
 import { useRoute } from './state/route';
 import { useSearchView } from './state/searchView';
@@ -19,12 +21,12 @@ import { useFileDropGuard } from './add/useFileDrop';
 import { useFilePicker } from './add/useFilePicker';
 import { usePaste } from './add/usePaste';
 import { useBackendStatus } from './refs/backend';
+import { countReferences } from './refs/store';
 import { tileFieldItem } from './boards/geometry';
 import { useBoardTransitions, useCameraSave } from './boards/useBoardTransitions';
 import { useFolderTransition } from './boards/useFolderTransition';
 import type { Reference } from './types';
 
-const STACK_STEP = 24;
 const NOTICE_MS = 2400;
 
 interface PendingShow {
@@ -43,9 +45,12 @@ export default function App() {
   const beforeExit = useRef<() => void>(() => {});
   const viewActiveRef = useRef(false);
   const liveRef = useRef<ReturnType<typeof useBoard> | null>(null);
+  const toolRef = useRef<Tool>('cursor');
+  const toolsOnRef = useRef(false);
   const camera = useCamera({
     onEmptyClick: (additive) => !additive && liveRef.current?.select([], false),
     claimEmptyDrag: () => routeRef.current.name !== 'library',
+    handTool: () => toolRef.current === 'hand',
   });
 
   const tr = useBoardTransitions({
@@ -75,6 +80,21 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOpenRef = useRef(false);
   const live = view ? viewBoard : route.name === 'board' ? board : mainBoard;
+
+  /* ---------- canvas tools (inside a board only) ---------- */
+  const [picked, setPicked] = useState<{ tool: Tool; boardId: string | null }>({ tool: 'cursor', boardId: null });
+  const toolsOn = route.name === 'board' && !busy && view === null;
+  // A mode belongs to the board it was picked on, so entering another board starts with the cursor.
+  const tool: Tool = toolsOn && picked.boardId === routed ? picked.tool : 'cursor';
+  const setTool = useCallback((next: Tool) => {
+    if (next !== 'cursor') liveRef.current?.select([], false);
+    setPicked({ tool: next, boardId: routeRef.current.name === 'board' ? routeRef.current.id : null });
+  }, []);
+  const [pen, setPen] = useState(loadPen);
+  const changePen = (next: Pen) => {
+    setPen(next);
+    savePen(next);
+  };
   const tRef = useRef(t);
   const routeRef = useRef(route);
   useEffect(() => {
@@ -86,6 +106,8 @@ export default function App() {
     };
     tRef.current = t;
     routeRef.current = route;
+    toolRef.current = tool;
+    toolsOnRef.current = toolsOn;
   });
 
   // Which layers are on screen. Transitions override the route while they run.
@@ -122,7 +144,7 @@ export default function App() {
   const [dialog, setDialog] = useState<'link' | 'connect' | null>(null);
   const backend = useBackendStatus();
   // Right-click adds land where the menu was opened; header and shortcut adds clear it.
-  const [ctxMenu, setCtxMenu] = useState<{ client: Point; world: Point } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ client: Point; world: Point; selectedIds: string[] } | null>(null);
   const addAt = useRef<Point | undefined>(undefined);
   const picker = useFilePicker((files) => add.addFiles(files, addAt.current && { type: 'board', at: addAt.current }));
   const pickFiles = picker.open;
@@ -184,14 +206,21 @@ export default function App() {
       } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
         e.preventDefault();
         setSearchOpen(true);
+      } else if (toolsOnRef.current && TOOL_KEYS[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target) && !document.querySelector('[aria-modal="true"]')) {
+        e.preventDefault();
+        setTool(TOOL_KEYS[e.code]);
+      } else if (e.code === 'KeyT' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target) && !document.querySelector('[aria-modal="true"]')) {
+        e.preventDefault();
+        add.newText();
       } else if (e.key === 'Escape' && !searchOpenRef.current && !isTypingTarget(e.target)) {
+        if (toolRef.current !== 'cursor') return setTool('cursor');
         if (viewActiveRef.current) done();
         else if (routeRef.current.name === 'board' && !tRef.current && !(liveRef.current?.selected.size ?? 0)) leaveBoardRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [done, tr, openPicker, openLink, add.newNote]);
+  }, [done, tr, openPicker, openLink, add.newNote, add.newText, setTool]);
 
   /* ---------- search ---------- */
   const targetBoard = (): string | null => {
@@ -199,19 +228,11 @@ export default function App() {
     return id ?? null;
   };
 
-  // Drop at the visible center, stepping diagonally so repeats never stack exactly.
   const onAdd = useCallback(
     (ref: Reference) => {
       if (busy) return;
       if (route.name === 'board') {
-        const c = camera.center();
-        let { x, y } = c;
-        const taken = (px: number, py: number) =>
-          live.items.some((i) => Math.hypot(i.x + i.w / 2 - px, i.y + i.h / 2 - py) < 12);
-        while (taken(x, y)) {
-          x += STACK_STEP;
-          y += STACK_STEP;
-        }
+        const { x, y } = nextReferenceCenter(live.items, ref, camera.center());
         // While results are on the canvas, additions join them (the board is dimmed underneath).
         live.add(ref.id, x, y);
       } else {
@@ -275,14 +296,17 @@ export default function App() {
   const barShown = t ? t.kind === 'exit' && t.stage !== 'out' : route.name === 'board';
   const bottom =
     barShown && activeMeta ? (
+      <>
+      {!view && <ToolBar tool={tool} onTool={setTool} pen={pen} onPen={changePen} closing={busy} />}
       <BoardBar
         name={activeMeta.name}
-        count={board.items.length}
+        count={countReferences(board.items)}
         closing={busy}
         backLabel={parentMeta ? parentMeta.name || 'Untitled board' : undefined}
         onBack={leaveBoard}
         onRename={(name) => store.rename(activeMeta.id, name)}
       />
+      </>
     ) : null;
 
   const nav = (active: boolean) => (active ? 'app-header__link is-active' : 'app-header__link');
@@ -328,13 +352,18 @@ export default function App() {
         tileItems={tileItems}
         busy={busy}
         covered={route.name === 'library'}
+        tool={tool}
+        pen={pen}
+        onTextAt={(p) => {
+          setTool('cursor');
+          add.newText({ x: p.x + 80, y: p.y + 4 }); // adds are centred on the point; start the line at the click
+        }}
         bottom={bottom}
         onFiles={(files, at) => add.addFiles(files, at ? { type: 'board', at } : { type: 'library' })}
         editingItemId={add.editingItemId}
         onEditNote={add.editItem}
         onEditDone={add.stopEditing}
-        onDeleteRefs={add.deleteRefs}
-        onAddAt={(client, world) => setCtxMenu({ client, world })}
+        onAddAt={(client, world) => setCtxMenu({ client, world, selectedIds: [...live.selected] })}
         subBoard={subBoard}
         onEnterBoard={(id) => !busy && folder.dive(id)}
         onMoveToBoard={(ids, to, at) => {
@@ -359,7 +388,16 @@ export default function App() {
           onUpload={() => openPicker(ctxMenu.world)}
           onLink={() => openLink(ctxMenu.world)}
           onNote={() => add.newNote(ctxMenu.world)}
-          onBoard={() => (routeRef.current.name === 'board' ? activeMeta && store.createChild(activeMeta.id, ctxMenu.world) : store.create(''))}
+          onText={() => add.newText(ctxMenu.world)}
+          onBoard={() => {
+            if (routeRef.current.name !== 'board' || !activeMeta) {
+              store.create('');
+              return;
+            }
+            const child = store.createChild(activeMeta.id, ctxMenu.world);
+            if (ctxMenu.selectedIds.length > 1) store.moveItems(activeMeta.id, ctxMenu.selectedIds, child);
+          }}
+          boardFromSelection={ctxMenu.selectedIds.length > 1}
           onConnect={() => setDialog('connect')}
         />
       )}
@@ -374,7 +412,7 @@ export default function App() {
       {picker.input}
       {dialog === 'link' && <LinkDialog onSubmit={(url) => add.addLinkUrl(url, addAt.current)} onClose={() => setDialog(null)} />}
       {dialog === 'connect' && <ConnectDialog onClose={() => setDialog(null)} />}
-      <ToastStack toasts={toasts} onDone={remove} />
+      <ToastStack toasts={toasts} onDone={remove} lift={!barShown ? undefined : tool === 'draw' ? 264 : 140} />
     </>
   );
 }

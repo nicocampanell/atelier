@@ -473,7 +473,9 @@ export function LibraryPage({
   onFiles: (files: File[]) => void;
 }) {
   const { list } = useReferences();
-  const allTags = useMemo(() => tagCounts(list), [list]);
+  // Freestanding canvas text stays on boards only — it is not a library reference.
+  const libraryList = useMemo(() => list.filter((r) => !r.textStyle && !r.ink), [list]);
+  const allTags = useMemo(() => tagCounts(libraryList), [libraryList]);
   const fileDrop = useFileDrop({ accept: () => true, onFiles });
   const [view, setViewState] = useState<View>(readView);
   const [query, setQuery] = useState('');
@@ -521,10 +523,10 @@ export function LibraryPage({
 
   const results = useMemo(
     () =>
-      filterReferences(deferredQuery, tags, list, serverIds).filter(
+      filterReferences(deferredQuery, tags, libraryList, serverIds).filter(
         (r) => (kind === 'all' || r.kind === kind) && (!boardId || boardsOf.get(r.id)?.some((b) => b.id === boardId)),
       ),
-    [deferredQuery, tags, list, serverIds, kind, boardId, boardsOf],
+    [deferredQuery, tags, libraryList, serverIds, kind, boardId, boardsOf],
   );
   const filtered = query.trim() !== '' || kind !== 'all' || tags.length > 0 || boardId !== '';
   const clear = () => {
@@ -544,7 +546,7 @@ export function LibraryPage({
     if (!boardValid) setBoardId('');
   }, [boardValid]);
 
-  const total = list.length;
+  const total = libraryList.length;
   const countLabel = filtered
     ? `${results.length} of ${total} references`
     : `${total} references`;

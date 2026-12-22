@@ -5,6 +5,7 @@ import { REF_DRAG_MIME, type BoardItem } from '../types';
 import { FRAME_PAD } from '../canvas/surfaceBridge';
 import { BoardPreview } from './BoardPreview';
 import { useFileDrop } from '../add/useFileDrop';
+import { countReferences, useReferences } from '../refs/store';
 import './boards.css';
 
 const DRAG_THRESHOLD = 3;
@@ -18,6 +19,7 @@ export interface TileActions {
   dragMove(pointerId: number, id: string, tx: number, ty: number): void;
   dragEnd(): void;
   rename(id: string, name: string): void;
+  setCover(id: string, refId?: string): void;
   remove(id: string): void;
   startRename(id: string | null): void;
   drop(id: string, refId: string): void;
@@ -55,7 +57,14 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
   const { id } = meta;
   const name = meta.name || 'Untitled board';
   const drag = useRef<Drag | null>(null);
-  const [menu, setMenu] = useState<'closed' | 'open' | 'confirm'>('closed');
+  const [menu, setMenu] = useState<'closed' | 'open' | 'cover' | 'confirm'>('closed');
+  const { byId } = useReferences();
+  const cover = meta.coverRefId ? byId[meta.coverRefId] : undefined;
+  const coverSrc = cover?.thumbSrc ?? cover?.src;
+  const coverOptions = [...new Set(items.map((item) => item.refId))].flatMap((refId) => {
+    const ref = byId[refId];
+    return ref && (ref.kind === 'image' || ref.kind === 'link') && (ref.thumbSrc || ref.src) ? [ref] : [];
+  });
   const [dropOver, setDropOver] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -166,6 +175,7 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
         <div className="tile__card" style={{ inset: FRAME_PAD - 1 }}>
           <div className="tile__preview">
             <BoardPreview items={items} />
+            {coverSrc && <img className="tile__cover" src={coverSrc} alt="" draggable={false} />}
           </div>
           <div className="tile__meta">
             {renaming ? (
@@ -182,7 +192,7 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
             ) : (
               <div className="tile__name">{name}</div>
             )}
-            <div className="tile__count">{countLabel(items.length)}</div>
+            <div className="tile__count">{countLabel(countReferences(items))}</div>
           </div>
         </div>
       </div>
@@ -217,10 +227,25 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
                   >
                     Rename
                   </button>
+                  <button type="button" role="menuitem" className="tile__menu-item" onClick={() => setMenu('cover')}>
+                    Choose cover
+                  </button>
                   <button type="button" role="menuitem" className="tile__menu-item is-danger" onClick={() => setMenu('confirm')}>
                     Delete
                   </button>
                 </>
+              ) : menu === 'cover' ? (
+                <div className="tile__covers" aria-label="Choose a cover from this board">
+                  <div className="tile__covers-label">Choose an image from this board</div>
+                  {coverOptions.length === 0 && <div className="tile__covers-label">Add an image to this board first.</div>}
+                  {coverOptions.map((ref, index) => (
+                    <button key={ref.id} type="button" role="menuitem" className="tile__menu-item" autoFocus={index === 0} onClick={() => { actions.setCover(id, ref.id); setMenu('closed'); moreRef.current?.focus(); }}>
+                      {ref.title || 'Untitled image'}{meta.coverRefId === ref.id ? ' ✓' : ''}
+                    </button>
+                  ))}
+                  {meta.coverRefId && <button type="button" role="menuitem" className="tile__menu-item" onClick={() => { actions.setCover(id); setMenu('closed'); moreRef.current?.focus(); }}>Remove cover</button>}
+                  <button type="button" role="menuitem" className="tile__menu-item" autoFocus={coverOptions.length === 0} onClick={() => setMenu('open')}>Back</button>
+                </div>
               ) : (
                 <div className="tile__confirm">
                   <div className="tile__confirm-text" role="alert">

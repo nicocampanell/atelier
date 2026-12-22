@@ -36,6 +36,9 @@ interface Pending {
   request: CaptureRequest;
   origin: CaptureOrigin;
   ctx: CaptureContext;
+  destination: Pick<ExtensionSettings, "serverUrl" | "email" | "projectId">;
+  /** Used only when older stored sessions have no account email. */
+  originalToken: string;
   /** Keep captured bytes so Retry resends the same file. */
   blob?: Blob;
 }
@@ -52,7 +55,7 @@ export function resetPipelineForTests() {
 let projectCache: { at: number; key: string; projects: Project[] } | null = null;
 async function projectNameFor(settings: ExtensionSettings): Promise<string | null> {
   if (!settings.projectId) return null;
-  const key = settings.serverUrl;
+  const key = `${settings.serverUrl}\n${settings.email ?? settings.accessToken ?? ""}`;
   if (!projectCache || projectCache.key !== key || timing.now() - projectCache.at > 30_000 ||
       !projectCache.projects.some((p) => p.id === settings.projectId)) {
     const res = await apiFetch<{ projects: Project[] }>(settings, "/api/projects");
@@ -74,15 +77,15 @@ export async function startCapture(
 ): Promise<{ reply: CaptureReply; done: Promise<void> } | null> {
   const settings = await getSettings();
   if (msg.origin.type === "hook" && settings.hooks[msg.origin.source] === false) return null;
+  const captureId = newId();
+  if (!settings.accessToken) {
+    return { reply: { state: "signed-out", captureId }, done: Promise.resolve() };
+  }
   const now = timing.now();
   if (msg.dedupeKey) {
     for (const [k, t] of recent) if (now - t > DEDUPE_WINDOW_MS) recent.delete(k);
     if (recent.has(msg.dedupeKey)) return null;
     recent.set(msg.dedupeKey, now);
-  }
-  const captureId = newId();
-  if (!settings.accessToken) {
-    return { reply: { state: "signed-out", captureId }, done: Promise.resolve() };
   }
   const seed = msg.dedupeKey ? msg.dedupeKey.slice(0, 120) + ":" : "";
   const p: Pending = {
@@ -91,6 +94,8 @@ export async function startCapture(
     request: msg.request,
     origin: msg.origin,
     ctx,
+    destination: { serverUrl: settings.serverUrl, email: settings.email, projectId: settings.projectId },
+    originalToken: settings.accessToken,
   };
   pending.set(captureId, p);
   return { reply: { state: "sending", captureId }, done: run(p, emit) };
@@ -195,6 +200,11 @@ async function fetchVideo(url: string): Promise<Blob | { fail: string; retry?: b
 
 async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<SaveCreated> | { fail: string; retry?: boolean }> {
   const r = p.request;
+  if (r.kind === "text") {
+    if (!r.text.trim()) return { fail: "Select some text to save." };
+    if (r.text.length > 20_000) return { fail: "Selected text can be at most 20,000 characters." };
+    return post(settings, p, { note: r.text, ...(settings.projectId ? { projectId: settings.projectId } : {}) });
+  }
   if (r.kind === "page") return post(settings, p, pageJson(settings, r.url, r.title, r.note));
   if (r.kind === "image") {
     const blob = p.blob ?? (await fetchImage(r.imageUrl));
@@ -225,11 +235,19 @@ async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<S
 }
 
 async function run(p: Pending, emit: Emit): Promise<void> {
-  const settings = await getSettings();
-  if (!settings.accessToken) {
+  const current = await getSettings();
+  if (!current.accessToken) {
     emit({ state: "signed-out", captureId: p.captureId }, p.ctx);
     return;
   }
+  const sameAccount = p.destination.email
+    ? current.email?.toLowerCase() === p.destination.email.toLowerCase()
+    : !current.email && current.accessToken === p.originalToken;
+  if (current.serverUrl !== p.destination.serverUrl || !sameAccount) {
+    pending.delete(p.captureId);
+    return fail(p, emit, { message: "Your account or server changed. Capture this item again.", retry: false });
+  }
+  const settings = { ...current, projectId: p.destination.projectId };
   const res = await send(settings, p);
   if ("fail" in res || !res.ok) {
     const error = "fail" in res ? { message: res.fail, retry: res.retry ?? false } : res.error;

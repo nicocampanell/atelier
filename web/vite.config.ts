@@ -1,9 +1,19 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+const pilot = process.env.VITE_TAURI_PILOT === '1';
+const env = pilot ? loadEnv('desktop', process.cwd(), 'VITE_SUPABASE_') : {};
+export default defineConfig(({ mode }) => ({
+  ...(mode === 'desktop' ? {
+    envDir: false,
+    define: {
+      'import.meta.env.VITE_API_URL': 'undefined',
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(env.VITE_SUPABASE_URL) ?? 'undefined',
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(env.VITE_SUPABASE_ANON_KEY) ?? 'undefined',
+    },
+  } : {}),
   plugins: [react()],
   // Honor PORT (set by preview tooling) so a busy 5173 doesn't collide.
   server: {
@@ -18,4 +28,4 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     css: false,
   },
-})
+}))

@@ -1,0 +1,273 @@
+/* Canvas tools: the mode bar above the board bar, the pen panel above that, and the layers the modes draw on. */
+.tool-bar,
+.pen-panel {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 18, 14, 0.06), 0 8px 24px rgba(20, 18, 14, 0.1);
+  animation: board-bar-in 220ms var(--ease-out) both;
+}
+.tool-bar {
+  bottom: 76px; /* board bar: 20 + 48, then 8 */
+  gap: 4px;
+  height: 48px;
+  padding: 0 6px;
+  border-radius: 9999px;
+}
+.tool-bar[data-state='closed'] { animation: board-bar-out 160ms var(--ease-out) forwards; }
+.tool {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.tool:hover { background: var(--chip-bg); }
+.tool[aria-pressed='true'] { background: var(--chip-active-bg); color: var(--chip-active-text); }
+
+/* The pencil is cut off by the bar's bottom edge and rises through its top one. */
+.tool[data-tool='draw'] {
+  position: relative;
+  height: 48px;
+  border-radius: 0;
+  background: none;
+  clip-path: inset(-24px 0 0 0);
+}
+.tool[data-tool='draw']::before {
+  content: '';
+  position: absolute;
+  inset: 6px 0;
+  border-radius: 9999px;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.tool[data-tool='draw']:hover::before,
+.tool[data-tool='draw'][aria-pressed='true']::before { background: var(--chip-bg); }
+.tool-pencil {
+  position: absolute;
+  top: 11px;
+  left: 8px;
+  filter: drop-shadow(0 1px 2px rgba(20, 18, 14, 0.25));
+  transition: transform var(--dur) var(--ease-out);
+}
+.tool[data-tool='draw']:hover .tool-pencil { transform: translateY(-4px); }
+.tool[data-tool='draw'][aria-pressed='true'] .tool-pencil { transform: translateY(-19px); }
+
+.pen-panel {
+  bottom: 144px; /* tool bar: 76 + 48, then room for the raised pencil */
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+}
+.swatch {
+  display: block;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+}
+.swatch span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
+}
+.swatch--small { width: 32px; height: 32px; padding: 7px; border-radius: 12px; }
+.swatch--small span { border-radius: 5px; }
+.pen-size {
+  display: flex;
+  gap: 1px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.pen-size__number {
+  width: 56px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: var(--chip-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.pen-size__track {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background: var(--chip-bg);
+}
+.pen-size__track input {
+  width: 136px;
+  height: 36px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+  outline: none;
+}
+.pen-size__track input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+.pen-size__track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(20, 18, 14, 0.08), 0 1px 4px rgba(20, 18, 14, 0.3);
+}
+.pen-style {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--pill-border);
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.pen-style:hover { border-color: var(--pill-border-hover); }
+.stroke-sample { display: block; width: 130px; height: 20px; }
+
+.pop { position: relative; }
+.pop__panel {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  z-index: 4;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--panel-bg);
+  box-shadow: 0 0 0 1px var(--card-border), 0 8px 24px rgba(20, 18, 14, 0.16);
+  animation: board-bar-in 140ms var(--ease-out) both;
+}
+.pop__colors { left: -8px; display: grid; grid-template-columns: repeat(9, 32px); }
+.pop__styles { right: -8px; display: grid; gap: 2px; }
+.dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.dot span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
+}
+.dot:hover { background: var(--chip-bg); }
+.dot[aria-pressed='true'],
+.dot[data-on] { box-shadow: inset 0 0 0 2px var(--text); }
+.dot--custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pop__style {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.pop__style:hover { background: var(--chip-bg); }
+.pop__style[aria-pressed='true'] { background: var(--chip-bg-hover); }
+
+.tool:focus-visible,
+.swatch:focus-visible,
+.pen-style:focus-visible,
+.pop__style:focus-visible,
+.dot:focus-visible,
+.dot--custom:focus-within,
+.pen-size:focus-within {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tool[data-tool='draw']:focus-visible { box-shadow: none; }
+.tool[data-tool='draw']:focus-visible::before { box-shadow: inset 0 0 0 3px var(--accent); }
+
+/* ---------- Mode layers ---------- */
+.tool-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.tool-layer[data-tool='hand'] { cursor: grab; }
+.tool-layer[data-tool='draw'] { cursor: crosshair; }
+.tool-layer[data-tool='text'] { cursor: text; }
+.tool-layer__ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ---------- Drawings on the board ---------- */
+.ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+/* Only the line takes clicks, so a circle drawn around a card leaves the card usable. */
+.block--ink { pointer-events: none; }
+.block--ink .ink__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+.block--ink .block__handle { pointer-events: auto; }
+.block--ink.is-selected .ink { outline: 1.5px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.block--ink:focus-visible .ink { box-shadow: var(--focus-ring); border-radius: 2px; }
+.block--ink.is-dimmed .ink__hit { pointer-events: none; }
+.mini--ink { background: none; border: 0; box-shadow: none; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.tool-bar, .pen-panel) { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4); }
+}
+:root[data-theme='dark'] :is(.tool-bar, .pen-panel) { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-bar,
+  .pen-panel,
+  .pop__panel { animation: layer-fade-in 120ms linear both; }
+  .tool-bar[data-state='closed'] { animation: layer-fade-out 120ms linear forwards; }
+  .tool-pencil { transition: none; }
+}

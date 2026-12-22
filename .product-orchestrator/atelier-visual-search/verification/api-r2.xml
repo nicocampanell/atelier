@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="visual search indexes pixels and blends whole-query matches with keyword fallback" time="0.111879" classname="test" file="/Users/nicocampanell/Documents/altelier/lib/search/visual.test.ts"/>
+	<!-- tests 1 -->
+	<!-- suites 0 -->
+	<!-- pass 1 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 596.965042 -->
+</testsuites>

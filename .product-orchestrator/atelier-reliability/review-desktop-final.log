@@ -1,0 +1,22 @@
+
+> test
+> node --test *.test.cjs
+
+✔ captured bytes remain pending across store instances until acknowledged (10.29525ms)
+✔ cancellation and invalid data leave no staged item and cannot escape the store (3.059791ms)
+✔ picker failure removes temporary file and propagates (2.336625ms)
+✔ pending web photos retain attribution and geometry through a restart (4.746458ms)
+✔ fuses channels once, with a stable tie break (13.669167ms)
+✔ media and note indexing, edits, filtering and removal (11.000458ms)
+✔ FTS with no model and punctuation (1.201ms)
+✔ removing a video soundtrack removes the previous audio match (1.324542ms)
+✔ pending selections replay after restart with source context (12.514167ms)
+✔ source URLs and region coordinates are constrained (0.253791ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 104.008792

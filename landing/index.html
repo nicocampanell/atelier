@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atelier — All your inspiration in one place</title>
+    <meta
+      name="description"
+      content="Atelier is a personal reference library and canvas for designers. Capture inspiration, find it again, and bring it into your work."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='8' r='3' fill='%23ff3b1f'/%3E%3Ccircle cx='24' cy='8' r='3' fill='%2300c2b2'/%3E%3Ccircle cx='8' cy='24' r='3' fill='%232e5bff'/%3E%3Ccircle cx='24' cy='24' r='3' fill='%23ff8a00'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Syne:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#waitlist">Skip to waitlist</a>
+    <div class="atmosphere" aria-hidden="true">
+      <span class="atmosphere__blob atmosphere__blob--a"></span>
+      <span class="atmosphere__blob atmosphere__blob--b"></span>
+      <span class="atmosphere__blob atmosphere__blob--c"></span>
+      <span class="atmosphere__grain"></span>
+      <span class="atmosphere__dots"></span>
+    </div>
+
+    <div class="page">
+      <header class="brand">
+        <span class="brand__mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </span>
+        <p class="brand__name">Atelier</p>
+      </header>
+
+      <main class="hero">
+        <section class="hero__copy">
+          <h1 class="hero__title" data-reveal>
+            <span>All your</span>
+            <span>inspiration</span>
+            <span>in one place</span>
+          </h1>
+
+          <form class="waitlist" id="waitlist" data-reveal novalidate>
+            <label class="waitlist__label" for="email">Join the waitlist</label>
+            <div class="waitlist__row">
+              <input
+                class="waitlist__input"
+                id="email"
+                name="email"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                spellcheck="false"
+                required
+                placeholder="you@studio.com"
+                aria-describedby="waitlist-status"
+              />
+              <button class="waitlist__submit" type="submit">
+                <span class="waitlist__submit-label">Join</span>
+              </button>
+            </div>
+            <p class="waitlist__status" id="waitlist-status" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <aside class="collage" id="collage" aria-hidden="true">
+          <div class="collage__stage" data-parallax>
+            <figure class="collage__tile collage__tile--a">
+              <img src="./assets/tile-1.jpg" alt="" width="736" height="736" loading="eager" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--b">
+              <img src="./assets/tile-2.jpg" alt="" width="736" height="1308" loading="eager" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--c">
+              <img src="./assets/tile-3.jpg" alt="" width="480" height="480" loading="eager" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--d">
+              <img src="./assets/tile-whale.jpg" alt="" width="735" height="576" loading="lazy" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--e">
+              <img src="./assets/tile-6.jpg" alt="" width="640" height="352" loading="lazy" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--f">
+              <img src="./assets/tile-motion.jpg" alt="" width="736" height="733" loading="lazy" decoding="async" />
+            </figure>
+            <figure class="collage__tile collage__tile--g">
+              <img src="./assets/tile-topo.jpg" alt="" width="736" height="915" loading="lazy" decoding="async" />
+            </figure>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

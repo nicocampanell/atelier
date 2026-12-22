@@ -1,0 +1,30 @@
+{
+  "criteria_revision": "r2",
+  "required": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8"
+  ],
+  "inputs": [
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/MacOS/Atelier",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/renderer",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/capture.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/embed.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/index-store.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/inference.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/main.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/preload.cjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/ai/index.mjs",
+    "desktop/out/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/ai/ensure.mjs",
+    "desktop/ai/package-lock.json",
+    "desktop/smoke.cjs",
+    "web/src",
+    "web/vite.config.ts",
+    "desktop/package-lock.json"
+  ]
+}

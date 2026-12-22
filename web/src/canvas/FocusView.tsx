@@ -6,10 +6,36 @@ import { ensureOriginal, useReference } from '../refs/store';
 import { ensureVideoOriginal } from '../refs/backend';
 import { focusOrder } from './focusOrder';
 import './focus.css';
+import type { ReactNode } from 'react';
 
 const FOCUSABLE = 'button:not([disabled]), [href], video[controls], [tabindex]:not([tabindex="-1"])';
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function canOpenSource(reference: Reference): boolean {
+  if (!reference.url) return false;
+  try {
+    const protocol = new URL(reference.url).protocol;
+    return protocol === 'http:' || protocol === 'https:' || (protocol === 'file:' && !!window.atelierDesktop && reference.id.startsWith('u-desktop-'));
+  } catch { return false; }
+}
+
+function SourceLink({ reference, className, children }: { reference: Reference; className: string; children: ReactNode }) {
+  if (!reference.url) return null;
+  let url: URL;
+  try { url = new URL(reference.url); } catch { return null; }
+  const desktop = window.atelierDesktop;
+  if (desktop && (url.protocol === 'http:' || url.protocol === 'https:')) {
+    return <button type="button" className={className} onClick={() => desktop.openLink(url.href)}>{children}</button>;
+  }
+  if (desktop && url.protocol === 'file:' && reference.id.startsWith('u-desktop-')) {
+    return <button type="button" className={className} onClick={() => desktop.revealFile(reference.id.slice('u-desktop-'.length))}>{children}</button>;
+  }
+  if (!desktop && (url.protocol === 'http:' || url.protocol === 'https:')) {
+    return <a className={className} href={url.href} target="_blank" rel="noopener noreferrer">{children}</a>;
+  }
+  return null;
+}
 
 function VideoPlayer({ reference }: { reference: Reference }) {
   const [error, setError] = useState<string>();
@@ -71,10 +97,10 @@ function Stage({ item, reference, dir, origin }: { item: BoardItem; reference: R
         <p className="focus__card-source">{reference.source}</p>
         {reference.body && <p className="focus__card-body">{reference.body}</p>}
         {reference.url && (
-          <a className="focus__pill focus__visit" href={reference.url} target="_blank" rel="noopener">
+          <SourceLink reference={reference} className="focus__pill focus__visit">
             <ExternalLink size={14} aria-hidden="true" />
-            <span>Visit page</span>
-          </a>
+            <span>Open source</span>
+          </SourceLink>
         )}
       </div>
     );
@@ -85,17 +111,9 @@ function Stage({ item, reference, dir, origin }: { item: BoardItem; reference: R
   const img = <img className="focus__img" src={src} alt={reference.kind === 'image' ? reference.title : ''} draggable={false} />;
   return (
     <div ref={el} className="focus__stage" style={{ ...ar, background: reference.color }}>
-      {reference.kind === 'link' && reference.url ? (
-        <a className="focus__media" href={reference.url} target="_blank" rel="noopener" aria-label={`Visit ${reference.title}`}>
-          {img}
-          <span className="focus__pill">
-            <ExternalLink size={14} aria-hidden="true" />
-            <span>{reference.source}</span>
-          </span>
-        </a>
-      ) : (
-        img
-      )}
+      {reference.kind === 'link' && canOpenSource(reference) ? (
+        <SourceLink reference={reference} className="focus__media">{img}<span className="focus__pill"><ExternalLink size={14} aria-hidden="true" /><span>{reference.source}</span></span></SourceLink>
+      ) : img}
     </div>
   );
 }
@@ -183,6 +201,8 @@ export function FocusView({ items, startId, origin, onClose }: { items: BoardIte
           <span className="focus__meta">
             {reference.source} · {index + 1} / {order.length}
           </span>
+          {(reference.thought || (reference.kind === 'image' && reference.body)) && <span className="focus__thought">{reference.thought || reference.body}</span>}
+          {reference.url && (reference.kind !== 'link' || !!(reference.src ?? reference.thumbSrc)) && <SourceLink reference={reference} className="focus__pill focus__visit"><ExternalLink size={14} aria-hidden="true" /><span>Open source</span></SourceLink>}
         </div>
       </div>
       <button type="button" className="focus__btn focus__btn--prev" aria-label="Previous card" onClick={() => step(-1)}>

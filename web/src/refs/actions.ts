@@ -239,10 +239,11 @@ export function updateNote(id: string, patch: { title?: string; body?: string })
   const next: Partial<Reference> = {};
   if (patch.body !== undefined) {
     next.body = patch.body;
-    next.h = noteHeight(patch.body.trim());
+    // Freestanding text keeps the user's scale; only note cards grow with body length.
+    if (!ref.textStyle) next.h = noteHeight(patch.body.trim());
   }
   if (patch.title !== undefined) {
-    next.title = patch.title.trim() || noteTitle(patch.body ?? ref.body ?? '');
+    next.title = patch.title.trim();
   }
   refsInternal.update(id, next);
 }

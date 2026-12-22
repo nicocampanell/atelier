@@ -1,0 +1,1 @@
+All migrations applied in disposable Postgres. Verified permissions, full-library retrieval past 1,200 newer saves, kind/owner/status filters, cosine threshold and soft-delete cleanup.

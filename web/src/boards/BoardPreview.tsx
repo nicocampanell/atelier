@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import { Link as LinkIcon, Video } from 'lucide-react';
 import type { BoardItem } from '../types';
 import { useReference } from '../refs/store';
+import { InkSvg } from '../canvas/InkSvg';
 import { previewLayout } from './geometry';
 import './boards.css';
 
@@ -10,6 +11,13 @@ function Mini({ item }: { item: BoardItem }) {
   const src = ref?.thumbSrc ?? ref?.src;
   if (!ref) {
     return item.boardId ? <div className="mini mini--board" style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z }} /> : null;
+  }
+  if (ref.ink) {
+    return (
+      <div className="mini mini--ink" style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z }}>
+        <InkSvg ink={ref.ink} w={ref.w} h={ref.h} />
+      </div>
+    );
   }
   const pictured = ref.kind === 'image' || (ref.kind === 'link' && !!src);
   return (
@@ -21,7 +29,7 @@ function Mini({ item }: { item: BoardItem }) {
       {ref.kind === 'video' && <div className="block__link"><Video size={14} aria-hidden="true" /><div className="block__link-title">{ref.title}</div></div>}
       {ref.kind === 'note' && (
         <div className="block__note">
-          <div className="block__note-title">{ref.title}</div>
+          {ref.title ? <div className="block__note-title">{ref.title}</div> : null}
           <p className="block__note-body">{ref.body}</p>
         </div>
       )}

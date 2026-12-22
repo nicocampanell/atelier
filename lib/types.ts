@@ -32,9 +32,9 @@ export interface Save {
 /** Block placed on the canvas. Coordinates are in canvas space. */
 export interface BoardItem {
   id: string;
-  type: "save" | "note";
+  type: "save" | "note" | "ink";
   saveId: string | null; // set when type is "save"
-  text: string | null; // set when type is "note"
+  text: string | null; // the text of a "note", or the JSON strokes of an "ink" drawing
   x: number;
   y: number;
   w: number;

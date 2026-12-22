@@ -11,6 +11,10 @@
 /** What the user (or a site hook) asked to save. */
 export type CaptureRequest =
   | {
+      kind: "text";
+      text: string;
+    }
+  | {
       kind: "page";
       url: string;
       title?: string;

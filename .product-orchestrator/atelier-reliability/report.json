@@ -1,0 +1,31 @@
+{
+  "snapshot": "7ca8446a81ba8ca94654149ba0d0d6ab967b441cca16d5fa04af75222fff689f",
+  "reviewer": "product-verifier /root/review_capture",
+  "checks": {
+    "N1": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/review-final.sha",
+      "sha256": "f496107d0c3c4cad70fe45811a0a9fe2ca0080bafd1314180a07a4b6a9fc17b1"
+    },
+    "N2": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/review-desktop-final.log",
+      "sha256": "0e93cc3de9a3f15c93a34aa25b5487ee29a290ad15ce98276365c367ec18f3c4"
+    },
+    "N3": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/verified-final.log",
+      "sha256": "165fdeb62772ceff0dd1252e1e4cd59e88047df3307c06dd7d6d6fb799cc8406"
+    },
+    "N4": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-reliability/notch-web.json",
+      "sha256": "f813198765fe8b54d0ad1d119f72dbce600dbd3610b99835e2b5012844475413"
+    },
+    "N5": {
+      "status": "blocked",
+      "evidence": ".product-orchestrator/atelier-reliability/run.md",
+      "sha256": "03b7b7ae84374f3b9776afbb43cec998dec0d302e7c31b28593dc7d612558ad6"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiUrl, ApiClientError, createApiClient, type FetchLike } from './client';
 
 const json = (body: unknown, status = 200) =>
@@ -15,6 +15,9 @@ function setup(res: Response | (() => Response | Promise<Response>), token: stri
 const save = { id: 's1', status: 'accepted' };
 
 describe('api client', () => {
+  // Exercise relative URLs independently of the developer's hosted environment.
+  beforeEach(() => { vi.stubEnv('VITE_API_URL', ''); });
+
   it('health sends no Authorization header and unwraps data', async () => {
     const { api, fetch, lastHeaders } = setup(json({ ok: true, data: { semantic: true } }));
     await expect(api.health()).resolves.toEqual({ semantic: true });

@@ -351,19 +351,6 @@
 .note-edit:focus-within { box-shadow: inset 0 0 0 2px var(--accent-soft); border-radius: inherit; }
 
 /* ---------- Misc ---------- */
-.selection-menu__text {
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  font: 500 13px var(--font-sans);
-  color: var(--danger);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.selection-menu__text:hover { background: var(--danger-soft); }
-.selection-menu__text:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .lib-page.is-file-drop { box-shadow: var(--canvas-shadow), inset 0 0 0 1.5px var(--accent), inset 0 0 40px var(--accent-soft); }
 .block.is-failed .block__card { box-shadow: 0 0 0 1.5px var(--danger); }
 
@@ -380,3 +367,7 @@
   .dlg-scrim { animation: layer-fade-in 120ms linear both; }
   .add__btn { transition: none; }
 }
+
+.note-edit--text { background: transparent !important; padding: 0; box-shadow: none !important; }
+.note-edit--text:focus-within { box-shadow: none; border-radius: 0; }
+.note-edit--text .note-edit__body { font-size: 24px; height: 100%; }

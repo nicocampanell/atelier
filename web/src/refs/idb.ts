@@ -9,12 +9,16 @@ export interface BlobStore {
   /** Resolves true when the blob reached IndexedDB, false when it is only held in memory. */
   put(refId: string, kind: BlobKind, blob: Blob): Promise<boolean>;
   get(refId: string, kind: BlobKind): Promise<Blob | undefined>;
+  /** Removes one cached blob and reports whether persistent deletion succeeded. */
+  deleteKind(refId: string, kind: BlobKind): Promise<boolean>;
   /** Removes both blobs of a reference. */
   delete(refId: string): Promise<void>;
   /** All metadata records, or null when IndexedDB is unavailable (callers fall back to localStorage). */
   metaAll(): Promise<unknown[] | null>;
   /** Puts and deletes records in ONE transaction. Resolves false (nothing written) on any failure. */
   metaWrite(puts: { id: string }[], deletes: string[]): Promise<boolean>;
+  /** Persists a capture's metadata and original together, with no memory-only fallback. */
+  putCapture(record: { id: string }, original: Blob, thumb: Blob): Promise<boolean>;
 }
 
 const DB_NAME = 'atelier';
@@ -22,9 +26,9 @@ const STORE = 'blobs';
 const META = 'refs';
 const key = (refId: string, kind: BlobKind) => `${refId}:${kind}`;
 
-function openDb(factory: IDBFactory): Promise<IDBDatabase> {
+function openDb(factory: IDBFactory, name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = factory.open(DB_NAME, 2);
+    const req = factory.open(name, 2);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
       if (!req.result.objectStoreNames.contains(META)) req.result.createObjectStore(META, { keyPath: 'id' });
@@ -46,17 +50,35 @@ function run<T>(db: IDBDatabase, store: string, mode: IDBTransactionMode, fn: (s
 }
 
 /** `factory` is injectable for tests; pass null to force the in-memory fallback. */
-export function createBlobStore(factory: IDBFactory | null | undefined): BlobStore {
+export function createBlobStore(factory: IDBFactory | null | undefined, name = DB_NAME): BlobStore {
   const memory = new Map<string, Blob>();
   let dbPromise: Promise<IDBDatabase | null> | null = null;
 
   const db = (): Promise<IDBDatabase | null> => {
     if (!factory) return Promise.resolve(null);
-    dbPromise ??= openDb(factory).catch(() => null);
+    dbPromise ??= openDb(factory, name).catch(() => null);
     return dbPromise;
   };
 
   return {
+    async putCapture(record, original, thumb) {
+      const d = await db();
+      if (!d) return false;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = d.transaction([STORE, META], 'readwrite');
+          tx.objectStore(STORE).put(original, key(record.id, 'orig'));
+          tx.objectStore(STORE).put(thumb, key(record.id, 'thumb'));
+          tx.objectStore(META).put(record);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     async put(refId, kind, blob) {
       const k = key(refId, kind);
       const d = await db();
@@ -84,6 +106,16 @@ export function createBlobStore(factory: IDBFactory | null | undefined): BlobSto
       } catch {
         return undefined;
       }
+    },
+    async deleteKind(refId, kind) {
+      const k = key(refId, kind);
+      const d = await db();
+      if (!d) return false;
+      try {
+        await run(d, STORE, 'readwrite', (s) => [s.delete(k)]);
+        memory.delete(k);
+        return true;
+      } catch { return false; }
     },
     async delete(refId) {
       const keys = [key(refId, 'orig'), key(refId, 'thumb')];
@@ -127,4 +159,17 @@ function defaultFactory(): IDBFactory | null {
   }
 }
 
-export const blobStore: BlobStore = createBlobStore(defaultFactory());
+let activeStore = createBlobStore(defaultFactory());
+export function configureBlobStore(uid: string): void {
+  if (!/^[a-f0-9-]{36}$/i.test(uid)) throw new Error('Invalid user ID');
+  activeStore = createBlobStore(defaultFactory(), `atelier-${uid}`);
+}
+export const blobStore: BlobStore = {
+  put: (...args) => activeStore.put(...args),
+  get: (...args) => activeStore.get(...args),
+  delete: (...args) => activeStore.delete(...args),
+  deleteKind: (...args) => activeStore.deleteKind(...args),
+  metaAll: () => activeStore.metaAll(),
+  metaWrite: (...args) => activeStore.metaWrite(...args),
+  putCapture: (...args) => activeStore.putCapture(...args),
+};

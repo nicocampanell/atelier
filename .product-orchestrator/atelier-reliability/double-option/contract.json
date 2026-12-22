@@ -1,0 +1,26 @@
+{
+  "criteria_revision": "r4",
+  "required": [
+    "D1",
+    "D2",
+    "D3",
+    "D4",
+    "D5"
+  ],
+  "inputs": [
+    "desktop/native/AtelierCapture.swift",
+    "desktop/option-smoke.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/capture-controller.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/capture.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/embed.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/index-store.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/inference.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/main.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/native",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/notch-preload.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/notch-window.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/preload.cjs",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/renderer",
+    "desktop/out/double-option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/selection.cjs"
+  ]
+}

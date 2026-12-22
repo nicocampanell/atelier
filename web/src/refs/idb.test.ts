@@ -80,12 +80,26 @@ describe('createBlobStore with IndexedDB', () => {
     expect([...data.keys()].sort()).toEqual(['u-1:orig', 'u-1:thumb']);
     expect(await (await s.get('u-1', 'orig'))!.text()).toBe('a');
     expect(await s.get('u-2', 'orig')).toBeUndefined();
+    expect(await s.deleteKind('u-1', 'orig')).toBe(true);
+    expect(await s.get('u-1', 'orig')).toBeUndefined();
+    expect(await (await s.get('u-1', 'thumb'))!.text()).toBe('b');
     await s.delete('u-1');
     expect(data.size).toBe(0);
   });
 });
 
 describe('metadata records', () => {
+  it('persists a desktop capture and original in one transaction', async () => {
+    const { factory } = fakeFactory();
+    const s = createBlobStore(factory);
+    const original = blob('original');
+    expect(await s.putCapture({ id: 'u-1' }, original, blob('preview'))).toBe(true);
+    expect(await s.metaAll()).toEqual([{ id: 'u-1' }]);
+    expect(await (await s.get('u-1', 'orig'))!.text()).toBe('original');
+    expect(await createBlobStore(null).putCapture({ id: 'u-2' }, original, original)).toBe(false);
+    expect(await createBlobStore(fakeFactory({ failPut: true }).factory).putCapture({ id: 'u-3' }, original, original)).toBe(false);
+  });
+
   it('writes puts and deletes together and reads them back', async () => {
     const { factory, meta } = fakeFactory();
     const s = createBlobStore(factory);

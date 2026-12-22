@@ -1,0 +1,15 @@
+cmp native/atelier-capture matched
+cmp capture-controller.cjs matched
+cmp preload.cjs matched
+cmp main.cjs matched
+cmp notch-preload.cjs matched
+cmp notch-window.cjs matched
+cmp capture.cjs matched
+cmp selection.cjs matched
+Packaged native --self-test exit 0
+2c5e07e9dad8ad0d40599cd20d1ad9cee9872681f6c37beaf7f4a630ea949b14  desktop/out/option/Atelier-darwin-arm64/Atelier.app/Contents/Resources/app/native/atelier-capture
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+PASS: bare Option started the packaged selector and Option+ArrowLeft did not.
+Smoke acceptance includes full-display visibility from the Option-triggered helper. Global activation in other macOS apps remains untested.

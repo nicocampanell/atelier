@@ -1,0 +1,15 @@
+✔ invalid inputs are rejected without loading a model and disposal releases the instance (272.975417ms)
+✔ captured bytes remain pending across store instances until acknowledged (124.368708ms)
+✔ cancellation and invalid data leave no staged item and cannot escape the store (15.37475ms)
+✔ picker failure removes temporary file and propagates (7.173583ms)
+✔ fuses channels once, with a stable tie break (179.656125ms)
+✔ media and note indexing, edits, filtering and removal (40.916708ms)
+✔ FTS with no model and punctuation (1.542625ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1496.632167

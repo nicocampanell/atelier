@@ -1,0 +1,3 @@
+# Option selector · r3
+One bare Option release opens Select element. A chord cancels. The native listener requires permission for other apps. The initial packaged smoke failed to start a selector. The test now explicitly activates the app and checks the visible panel. Removed the global duration cutoff, deferred panel work and restored the focused fallback on listener interruption.
+O1 packaged identity and gesture tests. O2 focused shortcut and panel visibility. O3 isolated capture and restart. O4 global use from other apps, physical gestures and third-party accessibility selection remain unverified.

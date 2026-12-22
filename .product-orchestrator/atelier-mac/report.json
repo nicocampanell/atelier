@@ -1,0 +1,46 @@
+{
+  "snapshot": "f45844e22844aa52cb43d29af44bc6f2194536d02e14bb787cf4e71828d3ad02",
+  "reviewer": "product-verifier /root/verify",
+  "checks": {
+    "C1": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-packaged.log",
+      "sha256": "058aa4ba3fa6308e289e5158ccfbd6173c9aa794b8b797dd33152549f70ae28b"
+    },
+    "C2": {
+      "status": "blocked",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-unit.log",
+      "sha256": "c5458d7356dbf86bdf608a093df8ba018a19aff965d038b3e029a6a3bceee8e7"
+    },
+    "C3": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-packaged.log",
+      "sha256": "058aa4ba3fa6308e289e5158ccfbd6173c9aa794b8b797dd33152549f70ae28b"
+    },
+    "C4": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-packaged.log",
+      "sha256": "058aa4ba3fa6308e289e5158ccfbd6173c9aa794b8b797dd33152549f70ae28b"
+    },
+    "C5": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/packaged-smoke.log",
+      "sha256": "dad54a39dedfbcbd612a21475b37b8cee4b41177b5674d506f6713543f60359f"
+    },
+    "C6": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-guard.log",
+      "sha256": "80aa736f72a412b52193f219be52a3150c17028d8cdcfea9e565f674efa59083"
+    },
+    "C7": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-packaged.log",
+      "sha256": "058aa4ba3fa6308e289e5158ccfbd6173c9aa794b8b797dd33152549f70ae28b"
+    },
+    "C8": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-mac/verification/reviewer-web.json",
+      "sha256": "1177ecbc88aceb8c6f72b4e6354fac42261722206dee39329ce0e445ec6f79f6"
+    }
+  }
+}

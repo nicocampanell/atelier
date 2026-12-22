@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atelier capture</title>
+  <link rel="stylesheet" href="notch.css">
+</head>
+<body>
+  <div id="flight" class="flight" aria-hidden="true"></div>
+  <main id="card" class="card" role="dialog" aria-labelledby="heading" aria-hidden="true" hidden>
+    <header class="card__header">
+      <div class="card__identity"><span class="mark" aria-hidden="true">✳</span><span id="heading">Saved to Atelier</span></div>
+      <button id="dismiss" class="icon-button" type="button" aria-label="Close capture">×</button>
+    </header>
+    <div class="card__body">
+      <div id="preview" class="preview"><img id="image" alt="Captured image" hidden><div id="textPreview" class="preview__text" hidden></div></div>
+      <div class="details"><p id="title" class="title"></p><button id="source" class="source" type="button" hidden></button></div>
+      <label for="thought" class="label">Add a thought <span>(optional)</span></label>
+      <textarea id="thought" rows="2" placeholder="What caught your eye?"></textarea>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </div>
+    <footer class="actions"><button id="skip" class="button button--quiet" type="button">Skip</button><button id="save" class="button button--primary" type="button">Save note</button></footer>
+  </main>
+  <script src="notch.js"></script>
+</body>
+</html>

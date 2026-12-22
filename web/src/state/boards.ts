@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { BoardItem, Camera, Reference } from '../types';
 import { REFERENCES, SEED_LAYOUT } from '../data/references';
-import { LINK_SIZE, refsStore } from '../refs/store';
+import { LINK_SIZE, refsInternal, refsStore } from '../refs/store';
 import { useBackendStatus, refreshServerSaves } from '../refs/backend';
-import { ApiClientError, createProject, listProjects, getProjectBoard, putProjectBoard, renameProject, deleteProject, type ServerBoard } from '../api/client';
+import { ApiClientError, createProject, listProjects, getProjectBoard, putProjectBoard, renameProject, deleteProject, type ServerBoard, type ServerProject } from '../api/client';
 import { reducer as boardReducer, uid, type Board, type BoardAction } from './board';
 import { BOARD_TILE_H, BOARD_TILE_W, MAIN_ID, type BoardMeta, type BoardsStore, type PlacedItem } from './contracts';
+import { inkFromText, inkRefId, inkToText } from '../canvas/ink';
 
 export const BOARDS_STORAGE_KEY = 'atelier.boards.v1';
 export const LEGACY_STORAGE_KEY = 'atelier.board.v1';
@@ -199,6 +200,7 @@ function isBoardMeta(v: unknown): v is BoardMeta {
     typeof b.id === 'string' &&
     b.id.length > 0 &&
     typeof b.name === 'string' &&
+    (b.coverRefId === undefined || typeof b.coverRefId === 'string') &&
     (b.parentId === undefined || typeof b.parentId === 'string') &&
     isNum(b.x) &&
     isNum(b.y) &&
@@ -263,10 +265,12 @@ export function loadBoards(storage: ReadableStorage | null, now = Date.now()): B
 export function saveBoards(storage: WritableStorage | null, state: BoardsState): void {
   if (!storage) return;
   try {
+    const previous = browserStorage()?.getItem(BOARDS_STORAGE_KEY);
     storage.setItem(
       BOARDS_STORAGE_KEY,
       JSON.stringify({ version: 1, boards: state.boards, items: state.items, lastOpenedId: state.lastOpenedId }),
     );
+    if (window.atelierSearch && previous !== browserStorage()?.getItem(BOARDS_STORAGE_KEY)) window.dispatchEvent(new Event('atelier-board-save'));
   } catch {
     /* storage unavailable or full */
   }
@@ -284,15 +288,49 @@ function browserStorage(): Storage | null {
  * Placement
  * ------------------------------------------------------------------ */
 
-/**
- * Where a new card for `ref` goes: centered on the origin for an empty board, otherwise
- * 60px right of the content's right edge, top-aligned with the content.
- */
+/** Find the closest center where the new reference clears every item and its spacing. */
+export function nextReferenceCenter(items: readonly Pick<BoardItem, 'x' | 'y' | 'w' | 'h'>[], size: Pick<Reference, 'w' | 'h'>, center = { x: 0, y: 0 }) {
+  const padX = size.w / 2 + ADD_GAP;
+  const padY = size.h / 2 + ADD_GAP;
+  const blocked = items.map((item) => ({
+    left: item.x - padX,
+    right: item.x + item.w + padX,
+    top: item.y - padY,
+    bottom: item.y + item.h + padY,
+  })).sort((a, b) => a.left - b.left);
+
+  // The nearest free point is on the center row or on an edge of a blocked area.
+  const rows = new Set([center.y, ...blocked.flatMap(({ top, bottom }) => [top, bottom])]);
+  let nearest = center;
+  let nearestDistance = Infinity;
+  for (const y of rows) {
+    const dySquared = (y - center.y) ** 2;
+    if (dySquared >= nearestDistance) continue;
+
+    let right = center.x;
+    for (const box of blocked) {
+      if (box.left >= right) break;
+      if (y > box.top && y < box.bottom && right < box.right) right = box.right;
+    }
+    let left = center.x;
+    for (let i = blocked.length - 1; i >= 0; i--) {
+      const box = blocked[i];
+      if (y > box.top && y < box.bottom && left > box.left && left < box.right) left = box.left;
+    }
+
+    const x = right - center.x <= center.x - left ? right : left;
+    const distance = (x - center.x) ** 2 + dySquared;
+    if (distance < nearestDistance) {
+      nearest = { x, y };
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 export function placeRefInBoard(items: BoardItem[], ref: Reference, id: string): Omit<BoardItem, 'z'> {
-  if (!items.length) return { id, refId: ref.id, x: -ref.w / 2, y: -ref.h / 2, w: ref.w, h: ref.h };
-  const right = Math.max(...items.map((i) => i.x + i.w));
-  const top = Math.min(...items.map((i) => i.y));
-  return { id, refId: ref.id, x: right + ADD_GAP, y: top, w: ref.w, h: ref.h };
+  const center = nextReferenceCenter(items, ref);
+  return { id, refId: ref.id, x: center.x - ref.w / 2, y: center.y - ref.h / 2, w: ref.w, h: ref.h };
 }
 
 /** Like placeRefInBoard, but the overview tiles count as content so main cards never land on them. */
@@ -307,7 +345,7 @@ export function placeRefInMain(items: BoardItem[], boards: BoardMeta[], ref: Ref
  */
 export function refsToAutoPlace(refs: readonly Reference[], state: BoardsState, seen: ReadonlySet<string>): string[] {
   const placed = new Set(Object.values(state.items).flatMap((list) => list.map((i) => i.refId)));
-  return refs.filter((r) => (r.userAdded || r.serverId) && !seen.has(r.id) && !placed.has(r.id)).map((r) => r.id);
+  return refs.filter((r) => !r.ink && (r.userAdded || r.serverId) && !seen.has(r.id) && !placed.has(r.id)).map((r) => r.id);
 }
 
 export const MAIN_SEEN_KEY = 'atelier.main.seen.v1';
@@ -354,6 +392,7 @@ export type BoardsAction =
   | { type: 'createChild'; id: string; parentId: string; name: string; pos: { x: number; y: number }; at: number }
   | { type: 'moveItems'; boardId: string; to: string; ids: string[]; at: number; pos?: { x: number; y: number } }
   | { type: 'rename'; boardId: string; name: string }
+  | { type: 'setCover'; boardId: string; refId?: string }
   | { type: 'remove'; boardId: string }
   | { type: 'moveTile'; boardId: string; dx: number; dy: number }
   | { type: 'setCamera'; boardId: string; camera: Camera }
@@ -435,10 +474,13 @@ export function boardsReducer(state: BoardsState, action: BoardsAction): BoardsS
     case 'serverRetry': return state;
     case 'serverMerge': {
       const removed = withDescendants(state.boards, action.removed ?? []);
-      const ids = new Set([...action.boards.map((b) => b.id), ...removed]);
+      const updates = new Map(action.boards.map((b) => [b.id, b]));
       const items = { ...state.items, ...action.items };
       for (const id of removed) delete items[id];
-      return { ...state, boards: [...state.boards.filter((b) => !ids.has(b.id)), ...action.boards], items, lastOpenedId: removed.has(state.lastOpenedId ?? '') ? null : state.lastOpenedId };
+      const existing = new Set(state.boards.map((b) => b.id));
+      const boards = state.boards.filter((b) => !removed.has(b.id)).map((b) => updates.get(b.id) ?? b);
+      boards.push(...action.boards.filter((b) => !existing.has(b.id)));
+      return { ...state, boards, items, lastOpenedId: removed.has(state.lastOpenedId ?? '') ? null : state.lastOpenedId };
     }
     case 'create': {
       const name = action.name.trim() || uniqueBoardName(state.boards);
@@ -489,6 +531,8 @@ export function boardsReducer(state: BoardsState, action: BoardsAction): BoardsS
       if (!name) return state;
       return patchBoard(state, action.boardId, (b) => (b.name === name ? b : { ...b, name }));
     }
+    case 'setCover':
+      return patchBoard(state, action.boardId, (b) => ({ ...b, coverRefId: action.refId }));
     case 'remove': {
       if (!state.boards.some((b) => b.id === action.boardId)) return state;
       const gone = withDescendants(state.boards, [action.boardId]);
@@ -537,17 +581,52 @@ interface Internal {
 const INTERNAL = Symbol('atelier.boards.internal');
 type InternalStore = BoardsStore & { [INTERNAL]?: Internal };
 
+function refsByServerId() {
+  return new Map(refsStore.getSnapshot().list.filter((r) => r.serverId).map((r) => [r.serverId, r.id]));
+}
+
+/** Writes a server drawing into the reference store (unless newer local ink is waiting to sync) and returns its id. */
+function adoptInk(item: ServerBoard['items'][number]): string | undefined {
+  const id = inkRefId(item.id);
+  const drawing = id.length <= 100 ? inkFromText(item.text) : null;
+  if (!drawing) return;
+  const { ink, w, h } = drawing;
+  const current = refsInternal.getAny(id);
+  if (!current) {
+    refsInternal.add({ id, kind: 'note', title: 'Drawing', source: 'Drawing', tags: [], color: '#e9e6e0', ink, w, h, status: 'ready', sync: 'synced' });
+  } else if (current.sync === 'synced' && current.ink && inkToText(current.ink, current.w, current.h) !== inkToText(ink, w, h)) {
+    refsInternal.update(id, { ink, w, h });
+  }
+  return id;
+}
+
+/** A drawing on this board that the server does not have yet, or has an older version of. */
+const unsyncedInk = (item: BoardItem) => {
+  const r = refsStore.get(item.refId);
+  return !!r?.ink && r.sync !== 'synced';
+};
+
+function resolveServerItem(item: ServerBoard['items'][number], byServerId: ReturnType<typeof refsByServerId>): BoardItem | undefined {
+  if (item.type === 'ink') {
+    const id = adoptInk(item);
+    return id ? { id: item.id, refId: id, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z } : undefined;
+  }
+  const refId = item.saveId && byServerId.get(item.saveId);
+  if (refId) return { id: item.id, refId, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z };
+}
+
 export function useBoards(): BoardsStore {
   const [state, dispatch] = useReducer(boardsReducer, undefined, () => loadBoards(browserStorage()));
   const backend = useBackendStatus();
   const serverIds = useRef(new Set<string>());
   const dirty = useRef(new Set<string>());
   const rawBoards = useRef(new Map<string, ServerBoard>());
+  const unresolvedItems = useRef(new Map<string, ServerBoard['items']>());
   const writing = useRef(new Map<string, number>());
   const reported = useRef(new Set<string>());
   const creating = useRef(new Set<string>());
-  // Server saves reach the ref store before their boards merge in; hold auto-place until then.
-  const settling = useRef(false);
+  // Only imports with confirmed project membership are eligible for automatic overview placement.
+  const checkedImports = useRef(new Set<string>());
   // No seen list at mount: existing refs are marked seen then, and server refs that arrive with the first merge too.
   const baseline = useRef(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -558,7 +637,7 @@ export function useBoards(): BoardsStore {
   const send = useCallback((action: BoardsAction) => {
     ref.current = boardsReducer(ref.current, action);
     dispatch(action);
-    if (action.type !== 'serverMerge' && action.type !== 'serverAssociate' && action.type !== 'serverPending') {
+    if (action.type !== 'serverMerge' && action.type !== 'serverAssociate' && action.type !== 'serverPending' && action.type !== 'setCover') {
       const ids = action.type === 'moveItems' ? [action.boardId, action.to] : 'boardId' in action ? [action.boardId] : action.type === 'removeRef' || action.type === 'restore' ? [...serverIds.current] : [];
       for (const id of ids) if (serverIds.current.has(id)) dirty.current.add(id);
       if (ids.length && timer.current) clearTimeout(timer.current);
@@ -570,22 +649,40 @@ export function useBoards(): BoardsStore {
           const snapshot = ref.current;
           const meta = snapshot.boards.find((b) => b.id === id);
           const remoteId = meta?.serverId ?? rawBoards.current.get(id)?.id ?? id;
+          const unresolvedIds = new Set(unresolvedItems.current.get(id)?.map((item) => item.id));
           queue.current = queue.current.then(async () => {
             try {
-              if (!meta) { await deleteProject(remoteId); serverIds.current.delete(id); return; }
+              if (!meta) {
+                await deleteProject(remoteId);
+                serverIds.current.delete(id);
+                rawBoards.current.delete(id);
+                unresolvedItems.current.delete(id);
+                return;
+              }
               await renameProject(remoteId, meta.name);
-              const items = (snapshot.items[id] ?? []).flatMap((item) => {
-                const saveId = refsStore.get(item.refId)?.serverId;
-                return saveId ? [{ ...item, type: 'save' as const, saveId, text: null }] : [];
+              const sent = new Map<string, Reference>();
+              const items = (snapshot.items[id] ?? []).flatMap((item): ServerBoard['items'] => {
+                const drawn = refsStore.get(item.refId);
+                if (drawn?.ink) {
+                  sent.set(drawn.id, drawn);
+                  return [{ ...item, type: 'ink', saveId: null, text: inkToText(drawn.ink, drawn.w, drawn.h) }];
+                }
+                const saveId = drawn?.serverId;
+                return saveId ? [{ ...item, type: 'save', saveId, text: null }] : [];
               });
               const base = rawBoards.current.get(id);
               const latest = await getProjectBoard(remoteId);
               const baseIds = new Set((base?.items ?? []).map((item) => item.id));
               const currentIds = new Set(items.map((item) => item.id));
-              const preserved = latest.items.filter((item) => !currentIds.has(item.id) && (!baseIds.has(item.id) || item.type === 'note' || (item.saveId && !refsStore.getSnapshot().list.some((r) => r.serverId === item.saveId))));
+              const knownRefs = refsByServerId();
+              const preserved = latest.items.filter((item) => !currentIds.has(item.id) && (
+                !baseIds.has(item.id) || unresolvedIds.has(item.id) || item.type === 'note' || (item.type === 'ink' && !inkFromText(item.text)) || (item.saveId && !knownRefs.has(item.saveId))
+              ));
               const board = await putProjectBoard({ id: remoteId, items: [...items, ...preserved], camera: meta.camera ?? { x: 0, y: 0, zoom: 1 } });
               rawBoards.current.set(id, board);
               reported.current.delete(id);
+              // Ink edited while the request was in flight stays unsynced and goes out with the next one.
+              for (const [refId, r] of sent) if (refsStore.get(refId)?.ink === r.ink) refsInternal.update(refId, { sync: 'synced' });
             } catch (error) {
               if (!meta && error instanceof ApiClientError && error.status === 409) dirty.current.delete(id);
               else dirty.current.add(id);
@@ -624,63 +721,135 @@ export function useBoards(): BoardsStore {
     if (backend !== 'connected') return;
     let alive = true;
     let loading = false;
+    let listedProjects = new Map<string, ServerProject>();
+    const reading = new Set<string>();
+    let membership: { refs: Set<string>; pending: Set<string> } | undefined;
+
+    const finishMembership = () => {
+      if (!membership || membership.pending.size) return;
+      checkedImports.current = membership.refs;
+      if (baseline.current) {
+        baseline.current = false;
+        markMainSeen([...membership.refs]);
+      }
+      autoPlaceRef.current();
+    };
+
     const refresh = async () => {
       if (loading) return;
       for (const board of ref.current.boards) if (board.serverPending) createRemote(board.id);
       for (const id of dirty.current) if (!writing.current.has(id)) send({ type: 'serverRetry', boardId: id });
       loading = true;
-      settling.current = true;
       try {
         await refreshServerSaves();
-        await queue.current;
-        const { projects } = await listProjects();
-        const remote = await Promise.all(projects.map(async (project) => ({ project, board: await getProjectBoard(project.id) })));
         if (!alive) return;
+        const imports = new Set(refsStore.getSnapshot().list.filter((r) => r.serverId && !mainSeen.has(r.id)).map((r) => r.id));
+        const { projects } = await listProjects();
+        if (!alive) return;
+        const index = new Map(projects.map((project) => [project.id, project]));
+        const remoteIds = [...index.keys()];
+        // Keep a slow request useful across polls when it covers the same projects and imported refs.
+        const currentMembership = membership;
+        if (!currentMembership || [...imports].some((id) => !currentMembership.refs.has(id))
+          || index.size !== listedProjects.size || remoteIds.some((id) => !listedProjects.has(id))) {
+          membership = { refs: imports, pending: new Set(remoteIds) };
+        }
+        listedProjects = index;
+        const check = membership;
+
+        const removed = [...serverIds.current].filter((id) => {
+          const board = ref.current.boards.find((b) => b.id === id);
+          return board && !board.serverPending && !index.has(board.serverId ?? id) && !dirty.current.has(id) && !writing.current.has(id);
+        });
+        for (const id of removed) {
+          serverIds.current.delete(id);
+          rawBoards.current.delete(id);
+          unresolvedItems.current.delete(id);
+        }
+
+        // Assign new tiles in project order, independent of which board response comes back first.
         const metas: BoardMeta[] = [];
         const items: Record<string, BoardItem[]> = {};
-        for (const { project, board } of remote) {
+        for (const project of projects) {
           const previous = ref.current.boards.find((b) => b.id === project.id || b.serverId === project.id);
           const localId = previous?.id ?? project.id;
           serverIds.current.add(localId);
+          if (previous) continue;
+          const pos = nextTileSlot([...ref.current.boards, ...metas]);
+          metas.push({ id: localId, name: project.name, ...pos, camera: null, createdAt: Date.parse(project.createdAt), updatedAt: Date.parse(project.updatedAt) });
+          items[localId] = [];
+        }
+        if (metas.length || removed.length) send({ type: 'serverMerge', boards: metas, items, removed });
+        finishMembership();
+
+        for (const project of projects) {
+          if (reading.has(project.id)) continue;
+          const localId = ref.current.boards.find((b) => b.id === project.id || b.serverId === project.id)?.id ?? project.id;
           if (dirty.current.has(localId) || writing.current.has(localId)) continue;
-          rawBoards.current.set(localId, board);
-          const pos = previous ?? nextTileSlot([...ref.current.boards, ...metas]);
-          const camera = board.camera.x === 0 && board.camera.y === 0 && board.camera.zoom === 1 ? null : board.camera;
-          metas.push({ id: localId, parentId: previous?.parentId, serverId: localId === project.id ? undefined : project.id, name: project.name, x: pos.x, y: pos.y, camera, createdAt: Date.parse(project.createdAt), updatedAt: Date.parse(project.updatedAt) });
-          const byServerId = new Map(refsStore.getSnapshot().list.filter((r) => r.serverId).map((r) => [r.serverId, r.id]));
-          const fromServer = board.items.flatMap((item) => {
-            const refId = item.saveId && byServerId.get(item.saveId);
-            return refId ? [{ id: item.id, refId, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z }] : [];
-          });
-          const localOnly = (ref.current.items[localId] ?? []).filter((item) => { const ref = refsStore.get(item.refId); return item.boardId || (ref && !ref.serverId); });
-          items[localId] = [...fromServer, ...localOnly];
+          const base = rawBoards.current.get(localId);
+          reading.add(project.id);
+          void getProjectBoard(project.id).then((board) => {
+            const latest = listedProjects.get(project.id);
+            if (!alive || !latest) return;
+            const previous = ref.current.boards.find((b) => b.id === localId);
+            if (!previous || dirty.current.has(localId) || writing.current.has(localId) || rawBoards.current.get(localId) !== base) return;
+            rawBoards.current.set(localId, board);
+            const camera = board.camera.x === 0 && board.camera.y === 0 && board.camera.zoom === 1 ? null : board.camera;
+            const meta = { ...previous, camera, name: latest.name, updatedAt: Date.parse(latest.updatedAt) };
+            const byServerId = refsByServerId();
+            const fromServer: BoardItem[] = [];
+            const unresolved: ServerBoard['items'] = [];
+            for (const item of board.items) {
+              const resolved = resolveServerItem(item, byServerId);
+              if (resolved) fromServer.push(resolved);
+              else if (item.saveId) unresolved.push(item);
+            }
+            if (unresolved.length) unresolvedItems.current.set(localId, unresolved);
+            else unresolvedItems.current.delete(localId);
+            const localOnly = (ref.current.items[localId] ?? []).filter((item) => {
+              const reference = refsStore.get(item.refId);
+              if (reference?.ink) return unsyncedInk(item) && !board.items.some((i) => i.id === item.id);
+              return item.boardId || (reference && !reference.serverId);
+            });
+            send({ type: 'serverMerge', boards: [meta], items: { [localId]: [...fromServer, ...localOnly] } });
+            if ([...fromServer, ...localOnly].some(unsyncedInk)) send({ type: 'serverRetry', boardId: localId });
+            if (check && membership === check && check.pending.delete(project.id)) finishMembership();
+          }).catch(() => { /* Keep the cached board and retry this project on the next poll. */ })
+            .finally(() => reading.delete(project.id));
         }
-        const remoteIds = new Set(projects.map((project) => project.id));
-        const removed = [...serverIds.current].filter((id) => {
-          const board = ref.current.boards.find((b) => b.id === id);
-          return board && !board.serverPending && !remoteIds.has(board.serverId ?? id) && !dirty.current.has(id) && !writing.current.has(id);
-        });
-        for (const id of removed) { serverIds.current.delete(id); rawBoards.current.delete(id); }
-        send({ type: 'serverMerge', boards: metas, items, removed });
-        settling.current = false;
-        if (baseline.current) {
-          baseline.current = false;
-          markMainSeen(refsStore.getSnapshot().list.map((r) => r.id));
-        }
-        setTimeout(() => autoPlaceRef.current(), 0);
-      } catch { /* Preserve local state and retry on the next refresh. */ }
+      } catch { /* Preserve the cache when the project list fails. */ }
       finally { loading = false; }
     };
     void refresh();
     const interval = setInterval(() => void refresh(), 5000);
-    return () => { alive = false; settling.current = false; clearInterval(interval); };
+    return () => { alive = false; checkedImports.current.clear(); clearInterval(interval); };
   }, [backend, send, createRemote]);
 
   useEffect(() => refsStore.subscribe(() => {
     if (backend !== 'connected') return;
+    if (unresolvedItems.current.size) {
+      const byServerId = refsByServerId();
+      const items: Record<string, BoardItem[]> = {};
+      for (const [id, unresolved] of unresolvedItems.current) {
+        const current = ref.current.items[id];
+        if (!current) continue;
+        const existing = new Set(current.map((item) => item.id));
+        const resolved: BoardItem[] = [];
+        const missing = unresolved.filter((item) => {
+          const card = resolveServerItem(item, byServerId);
+          if (!card) return true;
+          if (!existing.has(card.id)) resolved.push(card);
+          return false;
+        });
+        if (missing.length) unresolvedItems.current.set(id, missing);
+        else unresolvedItems.current.delete(id);
+        if (resolved.length) items[id] = [...current, ...resolved];
+      }
+      if (Object.keys(items).length) send({ type: 'serverMerge', boards: [], items });
+    }
     for (const id of serverIds.current) {
       const known = new Set((rawBoards.current.get(id)?.items ?? []).map((item) => item.id));
-      if ((ref.current.items[id] ?? []).some((item) => !known.has(item.id) && refsStore.get(item.refId)?.serverId)) send({ type: 'serverRetry', boardId: id });
+      if ((ref.current.items[id] ?? []).some((item) => unsyncedInk(item) || (!known.has(item.id) && refsStore.get(item.refId)?.serverId))) send({ type: 'serverRetry', boardId: id });
     }
   }), [backend, send]);
 
@@ -700,10 +869,26 @@ export function useBoards(): BoardsStore {
     return refsStore.subscribe(fit);
   }, [send]);
 
+  // Closing an idle tab must not overwrite another tab's more recent work.
+  const lastSaved = useRef(state);
   useEffect(() => {
-    const t = setTimeout(() => saveBoards(browserStorage(), state), SAVE_DEBOUNCE_MS);
+    const t = setTimeout(() => {
+      saveBoards(browserStorage(), state);
+      lastSaved.current = state;
+    }, SAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [state]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (ref.current !== lastSaved.current) {
+        saveBoards(browserStorage(), ref.current);
+        lastSaved.current = ref.current;
+      }
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
 
   const internal = useMemo<Internal>(
     () => ({
@@ -726,8 +911,9 @@ export function useBoards(): BoardsStore {
   // (useAddActions) has placed the ref, and the check re-reads boards/main at that point.
   useEffect(() => {
     const placeNew = () => {
-      if (settling.current) return;
-      const ids = refsToAutoPlace(refsStore.getSnapshot().list, ref.current, mainSeen);
+      const refs = refsStore.getSnapshot().list.filter((r) => !r.serverId || checkedImports.current.has(r.id));
+      const ids = refsToAutoPlace(refs, ref.current, mainSeen);
+      if (!ids.length) return;
       markMainSeen(ids);
       for (const id of ids) addRef(MAIN_ID, id);
     };
@@ -767,6 +953,7 @@ export function useBoards(): BoardsStore {
         return id;
       },
       rename: (boardId, name) => send({ type: 'rename', boardId, name }),
+      setCover: (boardId, refId) => send({ type: 'setCover', boardId, refId }),
       moveItems: (boardId, ids, to, pos) => send({ type: 'moveItems', boardId, to, ids, at: Date.now(), pos }),
       createChild(parentId, pos, name = 'Untitled board') {
         // ponytail: child boards stay local-only (no server project); only roots sync. Ceiling: nested boards are lost with local storage.

@@ -1,0 +1,26 @@
+{
+  "snapshot": "ee67d9fa664ea9ca83f478d8d8212d6b717347b62623f92f9743299c3d904763",
+  "reviewer": "/root (lead execution)",
+  "checks": {
+    "VS1": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-visual-search/verification/api-r2.xml",
+      "sha256": "669d9efac3a2db19bc2c4de12d80ac2b253813db4ccb1d7070692634129f31c6"
+    },
+    "VS2": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-visual-search/verification/sql-r2.log",
+      "sha256": "0815d24e4e772106ed782d466efb402a5671c760f289ace4ef5ba0d7c19c55d3"
+    },
+    "VS3": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/atelier-visual-search/verification/backfill-r2.log",
+      "sha256": "4a36512241417fbc4b86493060b0fd4359f8acfd7a88150d5d4f40d4d4733539"
+    },
+    "VS4": {
+      "status": "blocked",
+      "evidence": ".product-orchestrator/atelier-visual-search/verification/live-r2.log",
+      "sha256": "2e51f8139944600ef1088ac11719f6b1a2f3f44126d8a1cc2a99cfe5a5025d41"
+    }
+  }
+}

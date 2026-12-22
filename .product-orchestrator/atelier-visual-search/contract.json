@@ -1,0 +1,19 @@
+{
+  "criteria_revision": "r2",
+  "required": ["VS1", "VS2", "VS3", "VS4"],
+  "inputs": [
+    "lib/search",
+    "lib/jobs.ts",
+    "lib/assets.ts",
+    "app/api/search/route.ts",
+    "scripts/backfill-visual-search.ts",
+    "supabase/migrations",
+    "cloudflare.config.ts",
+    "web/src/api/client.ts",
+    "web/src/library/LibraryPage.tsx",
+    "web/src/search",
+    ".env.example",
+    "package.json",
+    "pnpm-lock.yaml"
+  ]
+}

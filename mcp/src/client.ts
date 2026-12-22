@@ -17,7 +17,7 @@ export interface Project {
 
 export interface BoardItem {
   id: string;
-  type: "save" | "note";
+  type: "save" | "note" | "ink";
   saveId: string | null;
   text: string | null;
   x: number;

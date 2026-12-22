@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createSurfaceFieldController, type SurfaceFieldProps } from 'surface-field';
+import { refsStore } from '../refs/store';
 import type { BoardItem } from '../types';
 import type { CameraApi } from './useCamera';
 import { culled, viewport } from './cull';
+
+/** Freestanding text and drawings have no card — don't punch a clear hole behind them in the field. */
+const clearsField = (refId: string) => {
+  const ref = refsStore.get(refId);
+  return !ref?.textStyle && !ref?.ink;
+};
 
 /** Screen px past the frame edge whose cards still go to the field, so edge dots don't flicker. */
 const FIELD_MARGIN = 200;
@@ -94,15 +101,17 @@ export function useSurfaceBridge(
     const size = camera.frameSize();
     controller.setScene({
       root: frame,
-      rects: culled(itemsRef.current, size.w ? viewport(cam, size, FIELD_MARGIN) : null).map((i) => ({
-        id: i.id,
-        parent: null,
-        left: (i.x - FIELD_PAD) * cam.zoom + ox,
-        top: (i.y - FIELD_PAD) * cam.zoom + oy,
-        right: (i.x + i.w + FIELD_PAD) * cam.zoom + ox,
-        bottom: (i.y + i.h + FIELD_PAD) * cam.zoom + oy,
-        radius: FIELD_RADIUS * cam.zoom,
-      })),
+      rects: culled(itemsRef.current, size.w ? viewport(cam, size, FIELD_MARGIN) : null)
+        .filter((i) => clearsField(i.refId))
+        .map((i) => ({
+          id: i.id,
+          parent: null,
+          left: (i.x - FIELD_PAD) * cam.zoom + ox,
+          top: (i.y - FIELD_PAD) * cam.zoom + oy,
+          right: (i.x + i.w + FIELD_PAD) * cam.zoom + ox,
+          bottom: (i.y + i.h + FIELD_PAD) * cam.zoom + oy,
+          radius: FIELD_RADIUS * cam.zoom,
+        })),
     });
   }, [controller, camera, frameRef]);
 
@@ -130,10 +139,14 @@ export function useSurfaceBridge(
       const cam = camera.get();
       const ox = r.left + frame.clientLeft + cam.x;
       const oy = r.top + frame.clientTop + cam.y;
+      const solid = origin.filter((o) => {
+        const item = itemsRef.current.find((i) => i.id === o.id);
+        return item ? clearsField(item.refId) : true;
+      });
       controller.setFootprint({
         pointerId,
-        ids: origin.map((o) => o.id),
-        rects: origin.map((o) => ({
+        ids: solid.map((o) => o.id),
+        rects: solid.map((o) => ({
           id: o.id,
           left: (o.x + tx - FIELD_PAD) * cam.zoom + ox,
           top: (o.y + ty - FIELD_PAD) * cam.zoom + oy,

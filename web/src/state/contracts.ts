@@ -7,6 +7,8 @@ import type { BoardItem, Camera } from '../types';
 export interface BoardMeta {
   id: string;
   name: string;
+  /** Local reference used as the overview cover, if chosen. */
+  coverRefId?: string;
   /** Set for a board nested in another: it shows as a card on the parent, not on the overview. */
   parentId?: string;
   /** Server project ID for a board created locally while connected. */
@@ -54,6 +56,7 @@ export interface BoardsStore {
   /** Creates an empty board nested in `parentId` and places its card centred at world point `at` on the parent. Returns its id. */
   createChild(parentId: string, at: { x: number; y: number }, name?: string): string;
   rename(boardId: string, name: string): void;
+  setCover(boardId: string, refId?: string): void;
   /** Deletes the board and its items. */
   remove(boardId: string): void;
   /** Moves an overview tile (world px delta). */

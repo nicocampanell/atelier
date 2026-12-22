@@ -114,10 +114,10 @@ function ToastView({ toast, onDone }: { toast: ToastItem; onDone(id: number, exp
 }
 
 /** Bottom-centre stack of toasts; each keeps its own timer. */
-export function ToastStack({ toasts, onDone }: { toasts: ToastItem[]; onDone(id: number, expired: boolean): void }) {
+export function ToastStack({ toasts, onDone, lift }: { toasts: ToastItem[]; onDone(id: number, expired: boolean): void; /** Distance from the bottom edge that clears the board's bars. */ lift?: number }) {
   if (!toasts.length) return null;
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" style={{ bottom: lift }}>
       {toasts.map((t) => (
         <ToastView key={t.id} toast={t} onDone={onDone} />
       ))}

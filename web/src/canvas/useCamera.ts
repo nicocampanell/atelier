@@ -269,6 +269,8 @@ export function useCamera(
     onEmptyClick?: (additive: boolean) => void;
     /** True while plain drags on empty canvas belong to the caller (marquee) instead of panning. */
     claimEmptyDrag?: () => boolean;
+    /** True while plain drags pan over everything (drag mode), as if Space were held. */
+    handTool?: () => boolean;
   } = {},
 ): CameraApi {
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -276,9 +278,11 @@ export function useCamera(
   const [api] = useState(() => createCamera(frameRef, worldRef));
   const onEmptyClick = useRef(opts.onEmptyClick);
   const claimEmptyDrag = useRef(opts.claimEmptyDrag);
+  const handTool = useRef(opts.handTool);
   useEffect(() => {
     onEmptyClick.current = opts.onEmptyClick;
     claimEmptyDrag.current = opts.claimEmptyDrag;
+    handTool.current = opts.handTool;
   });
 
   // Start with the world origin in the middle of the canvas.
@@ -328,7 +332,7 @@ export function useCamera(
     // Capture phase: Space+drag or middle button pans over anything, before blocks see the event.
     const onDownCapture = (e: PointerEvent) => {
       if (pan || (e.target as HTMLElement).closest('[data-chrome]')) return;
-      if ((space && e.button === 0) || e.button === 1) {
+      if (((space || handTool.current?.()) && e.button === 0) || e.button === 1) {
         e.stopPropagation();
         startPan(e, false);
       }

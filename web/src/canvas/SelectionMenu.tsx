@@ -1,9 +1,12 @@
 import { useCallback, useLayoutEffect, useEffect, useRef } from 'react';
-import { ArrowUpToLine, Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import type { BoardItem } from '../types';
+import { refsInternal, useReference } from '../refs/store';
 import type { CameraApi } from './useCamera';
+import { ColorSwatch } from './ColorSwatch';
 import { FRAME_PAD } from './surfaceBridge';
 import '../add/add.css';
+import './tools.css';
 
 interface Props {
   camera: CameraApi;
@@ -11,19 +14,16 @@ interface Props {
   items: BoardItem[];
   /** Search results only: add the selection to the board. */
   onAddToBoard?: () => void;
-  onFront(): void;
   onDuplicate(): void;
   onDelete(): void;
-  /** User references among the selection; the library delete shows only when there are some. */
-  userRefIds: string[];
-  onDeleteFromLibrary(): void;
 }
 
 const GAP = 12;
 const MARGIN = 8;
 
 /** Floating glass toolbar that tracks the selection's screen bounding box. */
-export function SelectionMenu({ camera, items, onAddToBoard, onFront, onDuplicate, onDelete, userRefIds, onDeleteFromLibrary }: Props) {
+export function SelectionMenu({ camera, items, onAddToBoard, onDuplicate, onDelete }: Props) {
+  const selectedRef = useReference(items.length === 1 ? items[0].refId : '');
   const ref = useRef<HTMLDivElement>(null);
   const itemsRef = useRef(items);
 
@@ -55,25 +55,25 @@ export function SelectionMenu({ camera, items, onAddToBoard, onFront, onDuplicat
 
   return (
     <div ref={ref} className="selection-menu glass" data-chrome role="toolbar" aria-label="Selection actions">
+      {selectedRef?.ink && (
+        <ColorSwatch small color={selectedRef.ink.color} onChange={(color) => refsInternal.update(selectedRef.id, { ink: { ...selectedRef.ink!, color }, sync: 'local' })} />
+      )}
+      {selectedRef?.textStyle && (['small', 'medium', 'large'] as const).map((size) => (
+        <button key={size} type="button" className="icon-btn" aria-label={`${size} text`} title={`${size} text`} aria-pressed={selectedRef.textStyle === size} onClick={() => refsInternal.update(selectedRef.id, { textStyle: size })}>
+          <span aria-hidden="true" style={{ fontSize: size === 'small' ? 12 : size === 'medium' ? 16 : 20 }}>A</span>
+        </button>
+      ))}
       {onAddToBoard && (
         <button type="button" className="icon-btn" aria-label="Add to board" title="Add to board" onClick={onAddToBoard}>
           <Plus size={16} strokeWidth={1.75} />
         </button>
       )}
-      <button type="button" className="icon-btn" aria-label="Bring to front" title="Bring to front" onClick={onFront}>
-        <ArrowUpToLine size={16} strokeWidth={1.75} />
-      </button>
       <button type="button" className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={onDuplicate}>
         <Copy size={16} strokeWidth={1.75} />
       </button>
       <button type="button" className="icon-btn" aria-label="Delete" title="Delete" onClick={onDelete}>
         <Trash2 size={16} strokeWidth={1.75} />
       </button>
-      {userRefIds.length > 0 && (
-        <button type="button" className="selection-menu__text" onClick={onDeleteFromLibrary}>
-          Delete from library
-        </button>
-      )}
     </div>
   );
 }

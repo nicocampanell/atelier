@@ -3,7 +3,7 @@ import { SurfaceField } from 'surface-field';
 import { REF_DRAG_MIME } from '../types';
 import { refsStore } from '../refs/store';
 import { useFileDrop } from '../add/useFileDrop';
-import { idsInRect, resizeFromCorner, type Board, type Corner } from '../state/board';
+import { idsInRect, minResize, resizeFromCorner, type Board, type Corner } from '../state/board';
 import { FocusView } from './FocusView';
 import type { BoardItem } from '../types';
 import { BoardsOverview, type OverviewProps } from '../boards/BoardsOverview';
@@ -14,6 +14,10 @@ import { SelectionMenu } from './SelectionMenu';
 import { useSurfaceBridge } from './surfaceBridge';
 import { isTypingTarget, type CameraApi } from './useCamera';
 import { culled, nextWindow, type Rect } from './cull';
+import { copySelectionText } from './copySelection';
+import { InkLayer } from './InkLayer';
+import type { Pen } from './ink';
+import type { Tool } from './ToolBar';
 import '../boards/boards.css';
 import './canvas.css';
 
@@ -72,6 +76,11 @@ interface Props {
   busy: boolean;
   /** Another page (library) covers the frame. */
   covered: boolean;
+  /** Canvas mode; anything but 'cursor' covers the blocks with its own layer. */
+  tool: Tool;
+  pen: Pen;
+  /** Text mode: a click at this world point. */
+  onTextAt(world: Point): void;
   /** Floating chrome pinned to the frame (the bottom board bar). */
   bottom?: ReactNode;
   /** Files dropped from Finder: `at` is the world point on a board, null on the overview (library). */
@@ -80,8 +89,6 @@ interface Props {
   editingItemId: string | null;
   onEditNote(itemId: string): void;
   onEditDone(): void;
-  /** Delete user references from the library (and every board). */
-  onDeleteRefs(refIds: string[]): void;
   /** Right-click on a board: offer the add menu at `client`, adding at `world`. */
   onAddAt(client: Point, world: Point): void;
   /** Name and items of a nested board, for its card. */
@@ -127,12 +134,14 @@ export function Canvas({
   tileItems,
   busy,
   covered,
+  tool,
+  pen,
+  onTextAt,
   bottom,
   onFiles,
   editingItemId,
   onEditNote,
   onEditDone,
-  onDeleteRefs,
   onAddAt,
   subBoard,
   onEnterBoard,
@@ -154,6 +163,10 @@ export function Canvas({
     boardActiveRef.current = boardActive;
   });
 
+  const subBoardRef = useRef(subBoard);
+  subBoardRef.current = subBoard;
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
   const boardRef = useRef(board);
   /** What a dragged selection can drop into: folder cards, plus the board tiles on the overview. */
   const dropTargets = useRef<BoardItem[]>([]);
@@ -190,7 +203,7 @@ export function Canvas({
     if (item.boardId) return enterBoardRef.current(item.boardId);
     const ref = refsStore.get(item.refId);
     if (ref?.kind === 'note' && ref.userAdded) return; // double-click edits it instead
-    setFocus({ id, items: boardRef.current.items, origin: (el.querySelector('.block__card') ?? el).getBoundingClientRect() });
+    setFocus({ id, items: boardRef.current.items.filter((i) => !refsStore.get(i.refId)?.ink), origin: (el.querySelector('.block__card') ?? el).getBoundingClientRect() });
   };
   const removeItems = (ids: string[]) => {
     const set = new Set(ids);
@@ -303,7 +316,7 @@ export function Canvas({
       const z = camera.get().zoom;
       if (d.corner) {
         const o = d.origin[0];
-        boardRef.current.resize({ [o.id]: resizeFromCorner(o, d.corner, (e.clientX - d.sx) / z, (e.clientY - d.sy) / z) });
+        boardRef.current.resize({ [o.id]: resizeFromCorner(o, d.corner, (e.clientX - d.sx) / z, (e.clientY - d.sy) / z, minResize(o, !!refsStore.get(boardRef.current.items.find((i) => i.id === o.id)?.refId ?? '')?.ink)) });
         return;
       }
       const dx = (e.clientX - d.lx) / z;
@@ -360,7 +373,7 @@ export function Canvas({
       const item = boardRef.current.items.find((i) => i.id === id);
       const ref = item && refsStore.get(item.refId);
       // Only notes the user wrote are editable; seed notes are not.
-      if (ref?.kind !== 'note' || !ref.userAdded) return;
+      if (ref?.kind !== 'note' || !ref.userAdded || ref.ink) return;
       e.stopPropagation();
       editNoteRef.current(id);
     },
@@ -378,8 +391,20 @@ export function Canvas({
         b.select([], false);
       }
     };
+    const onCopy = (e: ClipboardEvent) => {
+      if (coveredRef.current || !boardActiveRef.current || isTypingTarget(e.target) || document.querySelector('[aria-modal="true"]') || window.getSelection()?.toString()) return;
+      const b = boardRef.current;
+      const text = copySelectionText(b.items.filter((item) => b.selected.has(item.id)), refsStore.get, (id) => subBoardRef.current(id)?.name);
+      if (!text || !e.clipboardData) return;
+      e.clipboardData.setData('text/plain', text);
+      e.preventDefault();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('copy', onCopy);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('copy', onCopy);
+    };
   }, []);
 
   /* ---------- Drop from search ---------- */
@@ -451,7 +476,6 @@ export function Canvas({
   const keep = new Set<string>([...main.selected, ...baseBoard.selected, ...search.board.selected, focusedId, focus?.id, editingItemId, folder?.id].filter((id) => id != null));
 
   const selectedItems = board.items.filter((i) => board.selected.has(i.id));
-  const userRefIds = [...new Set(selectedItems.filter((i) => refsStore.get(i.refId)?.userAdded).map((i) => i.refId))];
 
   return (
     <div
@@ -552,6 +576,16 @@ export function Canvas({
           </div>
         )}
       </div>
+      {boardActive && tool === 'draw' && <InkLayer camera={camera} board={board} pen={pen} />}
+      {boardActive && tool === 'hand' && <div className="tool-layer" data-tool="hand" />}
+      {boardActive && tool === 'text' && (
+        <div
+          className="tool-layer"
+          data-tool="text"
+          onPointerDown={(e) => e.button === 0 && e.stopPropagation()}
+          onClick={(e) => onTextAt(camera.screenToWorld(e.clientX, e.clientY))}
+        />
+      )}
       {box && <div className="marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
       {focus && <FocusView items={focus.items} startId={focus.id} origin={focus.origin} onClose={() => setFocus(null)} />}
       <div className="canvas-chrome">
@@ -567,11 +601,8 @@ export function Canvas({
             camera={camera}
             items={selectedItems}
             onAddToBoard={searchActive ? () => search.onKeepItems(selectedItems.map((i) => i.id)) : undefined}
-            onFront={() => board.bringToFront(selectedItems.map((i) => i.id))}
             onDuplicate={() => board.duplicate(selectedItems.map((i) => i.id))}
             onDelete={() => removeItems(selectedItems.map((i) => i.id))}
-            userRefIds={userRefIds}
-            onDeleteFromLibrary={() => onDeleteRefs(userRefIds)}
           />
         )}
         {bottom}
