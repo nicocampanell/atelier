@@ -1,0 +1,1640 @@
+[
+  {
+    "name": "tauri-1",
+    "metrics": {
+      "windowS": 0.569,
+      "settleS": 0.921,
+      "idleFootprintMB": 107.3,
+      "idleFootprintToolMB": 107.1,
+      "processCount": 5,
+      "idleCpuPercent": 0.031
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        2.79,
+        4.32,
+        7.05
+      ],
+      "loadAfter": [
+        2.78,
+        3.88,
+        6.6
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "windowAt60": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "processes": [
+        {
+          "pid": 50704,
+          "ppid": 1,
+          "responsiblePid": 50704,
+          "name": "atelier-pilot",
+          "footprintMB": 28.8,
+          "footprintToolMB": 28.7,
+          "cpuPercent": 0.011
+        },
+        {
+          "pid": 50705,
+          "ppid": 1,
+          "responsiblePid": 50704,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.9,
+          "footprintToolMB": 13.9,
+          "cpuPercent": 0.002
+        },
+        {
+          "pid": 50706,
+          "ppid": 1,
+          "responsiblePid": 50704,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.4,
+          "footprintToolMB": 6.4,
+          "cpuPercent": 0.006
+        },
+        {
+          "pid": 50707,
+          "ppid": 1,
+          "responsiblePid": 50704,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.4,
+          "footprintToolMB": 55.3,
+          "cpuPercent": 0.012
+        },
+        {
+          "pid": 50708,
+          "ppid": 1,
+          "responsiblePid": 50704,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.8,
+          "footprintToolMB": 2.8,
+          "cpuPercent": 0
+        }
+      ],
+      "startedAt": "2026-12-22T04:28:36.294Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "electron-1",
+    "metrics": {
+      "windowS": 0.887,
+      "settleS": null,
+      "idleFootprintMB": 309.4,
+      "idleFootprintToolMB": 308.1,
+      "processCount": 5,
+      "idleCpuPercent": 28.466
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        2.88,
+        3.88,
+        6.59
+      ],
+      "loadAfter": [
+        2.77,
+        3.67,
+        6.24
+      ],
+      "windowSize": "1420x837",
+      "tookFocus": true,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-1",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-1"
+      },
+      "windowAt60": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "processes": [
+        {
+          "pid": 51150,
+          "ppid": 1,
+          "responsiblePid": 51150,
+          "name": "Atelier",
+          "footprintMB": 39.9,
+          "footprintToolMB": 39.8,
+          "cpuPercent": 0.03
+        },
+        {
+          "pid": 51152,
+          "ppid": 51150,
+          "responsiblePid": 51150,
+          "name": "Atelier Helper",
+          "footprintMB": 198.9,
+          "footprintToolMB": 198.8,
+          "cpuPercent": 14.743
+        },
+        {
+          "pid": 51153,
+          "ppid": 51150,
+          "responsiblePid": 51150,
+          "name": "Atelier Helper",
+          "footprintMB": 7.3,
+          "footprintToolMB": 7.1,
+          "cpuPercent": 0.006
+        },
+        {
+          "pid": 51154,
+          "ppid": 51150,
+          "responsiblePid": 51150,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 47.9,
+          "footprintToolMB": 47.1,
+          "cpuPercent": 13.675
+        },
+        {
+          "pid": 51187,
+          "ppid": 51150,
+          "responsiblePid": 51150,
+          "name": "Atelier Helper",
+          "footprintMB": 15.4,
+          "footprintToolMB": 15.3,
+          "cpuPercent": 0.013
+        }
+      ],
+      "startedAt": "2026-12-22T04:30:08.066Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "tauri-2",
+    "metrics": {
+      "windowS": 0.51,
+      "settleS": 0.851,
+      "idleFootprintMB": 105.2,
+      "idleFootprintToolMB": 104.8,
+      "processCount": 5,
+      "idleCpuPercent": 0.016
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        2.77,
+        3.67,
+        6.24
+      ],
+      "loadAfter": [
+        2.08,
+        3.19,
+        5.79
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "windowAt60": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "processes": [
+        {
+          "pid": 51330,
+          "ppid": 1,
+          "responsiblePid": 51330,
+          "name": "atelier-pilot",
+          "footprintMB": 26.3,
+          "footprintToolMB": 26.2,
+          "cpuPercent": 0.008
+        },
+        {
+          "pid": 51331,
+          "ppid": 1,
+          "responsiblePid": 51330,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.9,
+          "footprintToolMB": 13.8,
+          "cpuPercent": 0.001
+        },
+        {
+          "pid": 51332,
+          "ppid": 1,
+          "responsiblePid": 51330,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.6,
+          "footprintToolMB": 6.6,
+          "cpuPercent": 0.001
+        },
+        {
+          "pid": 51333,
+          "ppid": 1,
+          "responsiblePid": 51330,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.4,
+          "footprintToolMB": 55.3,
+          "cpuPercent": 0.006
+        },
+        {
+          "pid": 51334,
+          "ppid": 1,
+          "responsiblePid": 51330,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 3,
+          "footprintToolMB": 2.9,
+          "cpuPercent": 0
+        }
+      ],
+      "startedAt": "2026-12-22T04:31:40.408Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "electron-2",
+    "metrics": {
+      "windowS": 1.042,
+      "settleS": null,
+      "idleFootprintMB": 306.6,
+      "idleFootprintToolMB": 305.1,
+      "processCount": 5,
+      "idleCpuPercent": 29.296
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        2.08,
+        3.19,
+        5.79
+      ],
+      "loadAfter": [
+        2.74,
+        3.11,
+        5.49
+      ],
+      "windowSize": "1420x837",
+      "tookFocus": true,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-2",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-2"
+      },
+      "windowAt60": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "processes": [
+        {
+          "pid": 51769,
+          "ppid": 1,
+          "responsiblePid": 51769,
+          "name": "Atelier",
+          "footprintMB": 41.6,
+          "footprintToolMB": 41.6,
+          "cpuPercent": 0.056
+        },
+        {
+          "pid": 51770,
+          "ppid": 51769,
+          "responsiblePid": 51769,
+          "name": "Atelier Helper",
+          "footprintMB": 190.8,
+          "footprintToolMB": 190.8,
+          "cpuPercent": 15.181
+        },
+        {
+          "pid": 51771,
+          "ppid": 51769,
+          "responsiblePid": 51769,
+          "name": "Atelier Helper",
+          "footprintMB": 7.3,
+          "footprintToolMB": 7.3,
+          "cpuPercent": 0.007
+        },
+        {
+          "pid": 51772,
+          "ppid": 51769,
+          "responsiblePid": 51769,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 51.7,
+          "footprintToolMB": 50.2,
+          "cpuPercent": 14.037
+        },
+        {
+          "pid": 51837,
+          "ppid": 51769,
+          "responsiblePid": 51769,
+          "name": "Atelier Helper",
+          "footprintMB": 15.2,
+          "footprintToolMB": 15.2,
+          "cpuPercent": 0.014
+        }
+      ],
+      "startedAt": "2026-12-22T04:33:12.226Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "tauri-3",
+    "metrics": {
+      "windowS": 0.713,
+      "settleS": 0.85,
+      "idleFootprintMB": 105.2,
+      "idleFootprintToolMB": 105,
+      "processCount": 5,
+      "idleCpuPercent": 0.029
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        2.76,
+        3.11,
+        5.48
+      ],
+      "loadAfter": [
+        3.65,
+        3.42,
+        5.37
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "windowAt60": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "windowAt90": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "processes": [
+        {
+          "pid": 52295,
+          "ppid": 1,
+          "responsiblePid": 52295,
+          "name": "atelier-pilot",
+          "footprintMB": 26.5,
+          "footprintToolMB": 26.4,
+          "cpuPercent": 0.018
+        },
+        {
+          "pid": 52321,
+          "ppid": 1,
+          "responsiblePid": 52295,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.9,
+          "footprintToolMB": 13.8,
+          "cpuPercent": 0.002
+        },
+        {
+          "pid": 52324,
+          "ppid": 1,
+          "responsiblePid": 52295,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.5,
+          "footprintToolMB": 6.5,
+          "cpuPercent": 0
+        },
+        {
+          "pid": 52325,
+          "ppid": 1,
+          "responsiblePid": 52295,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.5,
+          "footprintToolMB": 55.5,
+          "cpuPercent": 0.009
+        },
+        {
+          "pid": 52406,
+          "ppid": 1,
+          "responsiblePid": 52295,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.8,
+          "footprintToolMB": 2.8,
+          "cpuPercent": 0
+        }
+      ],
+      "startedAt": "2026-12-22T04:34:44.552Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "electron-3",
+    "metrics": {
+      "windowS": 1.354,
+      "settleS": null,
+      "idleFootprintMB": 318.2,
+      "idleFootprintToolMB": 318,
+      "processCount": 5,
+      "idleCpuPercent": 30.713
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        3.65,
+        3.42,
+        5.37
+      ],
+      "loadAfter": [
+        4.24,
+        3.69,
+        5.27
+      ],
+      "windowSize": "1422x839",
+      "tookFocus": true,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-3",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-3"
+      },
+      "windowAt60": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "windowAt90": {
+        "frontmost": "Paseo",
+        "visibleFraction": 0
+      },
+      "processes": [
+        {
+          "pid": 52526,
+          "ppid": 1,
+          "responsiblePid": 52526,
+          "name": "Atelier",
+          "footprintMB": 39.7,
+          "footprintToolMB": 39.7,
+          "cpuPercent": 0.034
+        },
+        {
+          "pid": 52528,
+          "ppid": 52526,
+          "responsiblePid": 52526,
+          "name": "Atelier Helper",
+          "footprintMB": 201,
+          "footprintToolMB": 200.9,
+          "cpuPercent": 16.18
+        },
+        {
+          "pid": 52529,
+          "ppid": 52526,
+          "responsiblePid": 52526,
+          "name": "Atelier Helper",
+          "footprintMB": 7.2,
+          "footprintToolMB": 7.2,
+          "cpuPercent": 0.007
+        },
+        {
+          "pid": 52530,
+          "ppid": 52526,
+          "responsiblePid": 52526,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 55,
+          "footprintToolMB": 55,
+          "cpuPercent": 14.481
+        },
+        {
+          "pid": 52597,
+          "ppid": 52526,
+          "responsiblePid": 52526,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.2,
+          "cpuPercent": 0.01
+        }
+      ],
+      "startedAt": "2026-12-22T04:36:16.321Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "tauri-4",
+    "metrics": {
+      "windowS": 0.617,
+      "settleS": 0.858,
+      "idleFootprintMB": 105.2,
+      "idleFootprintToolMB": 104.7,
+      "processCount": 5,
+      "idleCpuPercent": 0.106
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        4.3,
+        3.71,
+        5.27
+      ],
+      "loadAfter": [
+        4.16,
+        3.82,
+        5.16
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "windowAt60": {
+        "visibleFraction": 0,
+        "frontmost": "Paseo"
+      },
+      "windowAt90": {
+        "visibleFraction": 0,
+        "frontmost": "loginwindow"
+      },
+      "processes": [
+        {
+          "pid": 52793,
+          "ppid": 1,
+          "responsiblePid": 52793,
+          "name": "atelier-pilot",
+          "footprintMB": 26.7,
+          "footprintToolMB": 26.6,
+          "cpuPercent": 0.059
+        },
+        {
+          "pid": 52794,
+          "ppid": 1,
+          "responsiblePid": 52793,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.8,
+          "footprintToolMB": 13.7,
+          "cpuPercent": 0.012
+        },
+        {
+          "pid": 52795,
+          "ppid": 1,
+          "responsiblePid": 52793,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.4,
+          "footprintToolMB": 6.3,
+          "cpuPercent": 0
+        },
+        {
+          "pid": 52796,
+          "ppid": 1,
+          "responsiblePid": 52793,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.4,
+          "footprintToolMB": 55.3,
+          "cpuPercent": 0.035
+        },
+        {
+          "pid": 52797,
+          "ppid": 1,
+          "responsiblePid": 52793,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.8,
+          "cpuPercent": 0
+        }
+      ],
+      "startedAt": "2026-12-22T04:37:48.777Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "electron-4",
+    "metrics": {
+      "windowS": 0.905,
+      "settleS": null,
+      "idleFootprintMB": 312.7,
+      "idleFootprintToolMB": 312.5,
+      "processCount": 5,
+      "idleCpuPercent": 27.976
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        4.16,
+        3.82,
+        5.16
+      ],
+      "loadAfter": [
+        3.77,
+        3.78,
+        5
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-4",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-4"
+      },
+      "windowAt60": {
+        "frontmost": "loginwindow",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "frontmost": "loginwindow",
+        "visibleFraction": 0
+      },
+      "processes": [
+        {
+          "pid": 53259,
+          "ppid": 1,
+          "responsiblePid": 53259,
+          "name": "Atelier",
+          "footprintMB": 38.1,
+          "footprintToolMB": 38.1,
+          "cpuPercent": 0.028
+        },
+        {
+          "pid": 53260,
+          "ppid": 53259,
+          "responsiblePid": 53259,
+          "name": "Atelier Helper",
+          "footprintMB": 198.1,
+          "footprintToolMB": 198.1,
+          "cpuPercent": 14.723
+        },
+        {
+          "pid": 53261,
+          "ppid": 53259,
+          "responsiblePid": 53259,
+          "name": "Atelier Helper",
+          "footprintMB": 7.2,
+          "footprintToolMB": 7.2,
+          "cpuPercent": 0.006
+        },
+        {
+          "pid": 53262,
+          "ppid": 53259,
+          "responsiblePid": 53259,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 54.1,
+          "footprintToolMB": 54,
+          "cpuPercent": 13.21
+        },
+        {
+          "pid": 53264,
+          "ppid": 53259,
+          "responsiblePid": 53259,
+          "name": "Atelier Helper",
+          "footprintMB": 15.2,
+          "footprintToolMB": 15.1,
+          "cpuPercent": 0.01
+        }
+      ],
+      "startedAt": "2026-12-22T04:39:20.624Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "tauri-5",
+    "metrics": {
+      "windowS": 0.432,
+      "settleS": 0.676,
+      "idleFootprintMB": 89.7,
+      "idleFootprintToolMB": 89.5,
+      "processCount": 5,
+      "idleCpuPercent": 0.003
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        3.77,
+        3.78,
+        5
+      ],
+      "loadAfter": [
+        3.98,
+        3.8,
+        4.88
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "windowAt60": {
+        "visibleFraction": 0,
+        "frontmost": "loginwindow"
+      },
+      "windowAt90": {
+        "frontmost": "loginwindow",
+        "visibleFraction": 0
+      },
+      "processes": [
+        {
+          "pid": 53463,
+          "ppid": 1,
+          "responsiblePid": 53463,
+          "name": "atelier-pilot",
+          "footprintMB": 27.8,
+          "footprintToolMB": 27.8,
+          "cpuPercent": 0.001
+        },
+        {
+          "pid": 53464,
+          "ppid": 1,
+          "responsiblePid": 53463,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 12.1,
+          "footprintToolMB": 12.1,
+          "cpuPercent": 0.001
+        },
+        {
+          "pid": 53465,
+          "ppid": 1,
+          "responsiblePid": 53463,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.9,
+          "footprintToolMB": 6.8,
+          "cpuPercent": 0
+        },
+        {
+          "pid": 53466,
+          "ppid": 1,
+          "responsiblePid": 53463,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 40.1,
+          "footprintToolMB": 40,
+          "cpuPercent": 0
+        },
+        {
+          "pid": 53467,
+          "ppid": 1,
+          "responsiblePid": 53463,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.8,
+          "footprintToolMB": 2.8,
+          "cpuPercent": 0
+        }
+      ],
+      "startedAt": "2026-12-22T04:40:52.926Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "electron-5",
+    "metrics": {
+      "windowS": 0.662,
+      "settleS": null,
+      "idleFootprintMB": 312.6,
+      "idleFootprintToolMB": 310.7,
+      "processCount": 5,
+      "idleCpuPercent": 28.008
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        3.98,
+        3.8,
+        4.88
+      ],
+      "loadAfter": [
+        3.95,
+        3.85,
+        4.78
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-5",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-iZ4cTr/profile-electron-5"
+      },
+      "windowAt60": {
+        "frontmost": "loginwindow",
+        "visibleFraction": 0
+      },
+      "windowAt90": {
+        "visibleFraction": 0,
+        "frontmost": "loginwindow"
+      },
+      "processes": [
+        {
+          "pid": 53607,
+          "ppid": 1,
+          "responsiblePid": 53607,
+          "name": "Atelier",
+          "footprintMB": 38.3,
+          "footprintToolMB": 38.3,
+          "cpuPercent": 0.04
+        },
+        {
+          "pid": 53610,
+          "ppid": 53607,
+          "responsiblePid": 53607,
+          "name": "Atelier Helper",
+          "footprintMB": 198.2,
+          "footprintToolMB": 198.2,
+          "cpuPercent": 14.731
+        },
+        {
+          "pid": 53611,
+          "ppid": 53607,
+          "responsiblePid": 53607,
+          "name": "Atelier Helper",
+          "footprintMB": 7.3,
+          "footprintToolMB": 7.1,
+          "cpuPercent": 0.006
+        },
+        {
+          "pid": 53612,
+          "ppid": 53607,
+          "responsiblePid": 53607,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 53.5,
+          "footprintToolMB": 51.8,
+          "cpuPercent": 13.225
+        },
+        {
+          "pid": 53613,
+          "ppid": 53607,
+          "responsiblePid": 53607,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.3,
+          "cpuPercent": 0.006
+        }
+      ],
+      "startedAt": "2026-12-22T04:42:24.759Z",
+      "leftoverPids": []
+    }
+  },
+  {
+    "name": "tauri-size",
+    "metrics": {
+      "installedMB": 182.3,
+      "du": "182M"
+    },
+    "context": {
+      "path": "/Users/nicocampanell/Documents/altelier/desktop/src-tauri/target/release/bundle/macos/Atelier Pilot.app"
+    }
+  },
+  {
+    "name": "electron-size",
+    "metrics": {
+      "installedMB": 725.6,
+      "du": "726M"
+    },
+    "context": {
+      "path": "/Applications/Atelier.app"
+    }
+  },
+  {
+    "name": "model-cache",
+    "metrics": {
+      "sizeMB": 481.8
+    },
+    "context": {
+      "note": "shared by both apps, excluded from installed size",
+      "path": "/Users/nicocampanell/Library/Caches/Atelier/embeddinggemma-2"
+    }
+  },
+  {
+    "name": "isolation-check",
+    "metrics": {
+      "changedEntries": {
+        "Library/Application Support/Atelier": 0,
+        "Library/Application Support/com.atelier.mac.cloudpilot": 0,
+        "Library/WebKit/com.atelier.mac.cloudpilot": 0
+      }
+    },
+    "context": {
+      "entries": {
+        "Library/Application Support/Atelier": 130,
+        "Library/Application Support/com.atelier.mac.cloudpilot": 2,
+        "Library/WebKit/com.atelier.mac.cloudpilot": 21
+      },
+      "method": "lstat size+mtime before and after all runs"
+    }
+  },
+  {
+    "name": "run1-tauri-1",
+    "metrics": {
+      "windowS": 0.473,
+      "settleS": 0.956,
+      "idleFootprintMB": 107.6,
+      "idleFootprintToolMB": 107.3,
+      "processCount": 5,
+      "idleCpuPercent": 0.011
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        6.58,
+        8.94,
+        14.41
+      ],
+      "loadAfter": [
+        3.46,
+        7.32,
+        13.23
+      ],
+      "windowSize": "1416x835",
+      "tookFocus": true,
+      "processes": [
+        {
+          "pid": 41178,
+          "ppid": 1,
+          "responsiblePid": 41178,
+          "name": "atelier-pilot",
+          "footprintMB": 29.2,
+          "footprintToolMB": 29.2
+        },
+        {
+          "pid": 41179,
+          "ppid": 1,
+          "responsiblePid": 41178,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.6,
+          "footprintToolMB": 13.5
+        },
+        {
+          "pid": 41180,
+          "ppid": 1,
+          "responsiblePid": 41178,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.4,
+          "footprintToolMB": 6.4
+        },
+        {
+          "pid": 41181,
+          "ppid": 1,
+          "responsiblePid": 41178,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.5,
+          "footprintToolMB": 55.4
+        },
+        {
+          "pid": 41182,
+          "ppid": 1,
+          "responsiblePid": 41178,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.8
+        }
+      ],
+      "startedAt": "2026-12-22T04:09:05.198Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-electron-1",
+    "metrics": {
+      "windowS": 1.014,
+      "settleS": null,
+      "idleFootprintMB": 314.5,
+      "idleFootprintToolMB": 314.2,
+      "processCount": 5,
+      "idleCpuPercent": 21.797
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        3.51,
+        7.26,
+        13.18
+      ],
+      "loadAfter": [
+        3.72,
+        6.3,
+        12.21
+      ],
+      "windowSize": "1420x837",
+      "tookFocus": true,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-1",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-1"
+      },
+      "processes": [
+        {
+          "pid": 41496,
+          "ppid": 1,
+          "responsiblePid": 41496,
+          "name": "Atelier",
+          "footprintMB": 40.2,
+          "footprintToolMB": 40.1
+        },
+        {
+          "pid": 41497,
+          "ppid": 41496,
+          "responsiblePid": 41496,
+          "name": "Atelier Helper",
+          "footprintMB": 201.3,
+          "footprintToolMB": 201.2
+        },
+        {
+          "pid": 41498,
+          "ppid": 41496,
+          "responsiblePid": 41496,
+          "name": "Atelier Helper",
+          "footprintMB": 7.4,
+          "footprintToolMB": 7.3
+        },
+        {
+          "pid": 41499,
+          "ppid": 41496,
+          "responsiblePid": 41496,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 50.3,
+          "footprintToolMB": 50.3
+        },
+        {
+          "pid": 41580,
+          "ppid": 41496,
+          "responsiblePid": 41496,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.3
+        }
+      ],
+      "startedAt": "2026-12-22T04:10:36.942Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-tauri-2",
+    "metrics": {
+      "windowS": 0.484,
+      "settleS": 0.736,
+      "idleFootprintMB": 106.3,
+      "idleFootprintToolMB": 106.1,
+      "processCount": 5,
+      "idleCpuPercent": 0.03
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        3.72,
+        6.3,
+        12.21
+      ],
+      "loadAfter": [
+        4.03,
+        5.69,
+        11.37
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "processes": [
+        {
+          "pid": 41783,
+          "ppid": 1,
+          "responsiblePid": 41783,
+          "name": "atelier-pilot",
+          "footprintMB": 27.4,
+          "footprintToolMB": 27.3
+        },
+        {
+          "pid": 41784,
+          "ppid": 1,
+          "responsiblePid": 41783,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 14,
+          "footprintToolMB": 14
+        },
+        {
+          "pid": 41785,
+          "ppid": 1,
+          "responsiblePid": 41783,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.6,
+          "footprintToolMB": 6.6
+        },
+        {
+          "pid": 41786,
+          "ppid": 1,
+          "responsiblePid": 41783,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.4,
+          "footprintToolMB": 55.3
+        },
+        {
+          "pid": 41787,
+          "ppid": 1,
+          "responsiblePid": 41783,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.9
+        }
+      ],
+      "startedAt": "2026-12-22T04:12:09.122Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-electron-2",
+    "metrics": {
+      "windowS": 0.781,
+      "settleS": null,
+      "idleFootprintMB": 230.9,
+      "idleFootprintToolMB": 230.4,
+      "processCount": 5,
+      "idleCpuPercent": 0.282
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        4.03,
+        5.69,
+        11.37
+      ],
+      "loadAfter": [
+        4.79,
+        5.53,
+        10.71
+      ],
+      "windowSize": "1422x839",
+      "tookFocus": true,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-2",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-2"
+      },
+      "processes": [
+        {
+          "pid": 42347,
+          "ppid": 1,
+          "responsiblePid": 42347,
+          "name": "Atelier",
+          "footprintMB": 40.2,
+          "footprintToolMB": 40.1
+        },
+        {
+          "pid": 42368,
+          "ppid": 42347,
+          "responsiblePid": 42347,
+          "name": "Atelier Helper",
+          "footprintMB": 114.3,
+          "footprintToolMB": 114.2
+        },
+        {
+          "pid": 42369,
+          "ppid": 42347,
+          "responsiblePid": 42347,
+          "name": "Atelier Helper",
+          "footprintMB": 7.3,
+          "footprintToolMB": 7.1
+        },
+        {
+          "pid": 42370,
+          "ppid": 42347,
+          "responsiblePid": 42347,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 53.8,
+          "footprintToolMB": 53.8
+        },
+        {
+          "pid": 42371,
+          "ppid": 42347,
+          "responsiblePid": 42347,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.2
+        }
+      ],
+      "startedAt": "2026-12-22T04:13:40.842Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-tauri-3",
+    "metrics": {
+      "windowS": 0.689,
+      "settleS": 1.244,
+      "idleFootprintMB": 89.1,
+      "idleFootprintToolMB": 88.9,
+      "processCount": 5,
+      "idleCpuPercent": 0.037
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        4.79,
+        5.53,
+        10.71
+      ],
+      "loadAfter": [
+        5.87,
+        5.83,
+        10.31
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "processes": [
+        {
+          "pid": 42892,
+          "ppid": 1,
+          "responsiblePid": 42892,
+          "name": "atelier-pilot",
+          "footprintMB": 26.8,
+          "footprintToolMB": 26.8
+        },
+        {
+          "pid": 42896,
+          "ppid": 1,
+          "responsiblePid": 42892,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 12.3,
+          "footprintToolMB": 12.3
+        },
+        {
+          "pid": 42897,
+          "ppid": 1,
+          "responsiblePid": 42892,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.5,
+          "footprintToolMB": 6.5
+        },
+        {
+          "pid": 42898,
+          "ppid": 1,
+          "responsiblePid": 42892,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 40.6,
+          "footprintToolMB": 40.5
+        },
+        {
+          "pid": 43000,
+          "ppid": 1,
+          "responsiblePid": 42892,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.8
+        }
+      ],
+      "startedAt": "2026-12-22T04:15:13.252Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-electron-3",
+    "metrics": {
+      "windowS": 1.823,
+      "settleS": null,
+      "idleFootprintMB": 313.1,
+      "idleFootprintToolMB": 312.7,
+      "processCount": 5,
+      "idleCpuPercent": 23.105
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        5.87,
+        5.83,
+        10.31
+      ],
+      "loadAfter": [
+        4.66,
+        5.52,
+        9.75
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-3",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-3"
+      },
+      "processes": [
+        {
+          "pid": 43215,
+          "ppid": 1,
+          "responsiblePid": 43215,
+          "name": "Atelier",
+          "footprintMB": 38.8,
+          "footprintToolMB": 38.7
+        },
+        {
+          "pid": 43222,
+          "ppid": 43215,
+          "responsiblePid": 43215,
+          "name": "Atelier Helper",
+          "footprintMB": 198.3,
+          "footprintToolMB": 198.2
+        },
+        {
+          "pid": 43223,
+          "ppid": 43215,
+          "responsiblePid": 43215,
+          "name": "Atelier Helper",
+          "footprintMB": 7.2,
+          "footprintToolMB": 7.2
+        },
+        {
+          "pid": 43272,
+          "ppid": 43215,
+          "responsiblePid": 43215,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 53.5,
+          "footprintToolMB": 53.4
+        },
+        {
+          "pid": 43310,
+          "ppid": 43215,
+          "responsiblePid": 43215,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.2
+        }
+      ],
+      "startedAt": "2026-12-22T04:16:44.912Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-tauri-4",
+    "metrics": {
+      "windowS": 0.685,
+      "settleS": 1.269,
+      "idleFootprintMB": 89,
+      "idleFootprintToolMB": 88.9,
+      "processCount": 5,
+      "idleCpuPercent": 1.272
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        4.77,
+        5.53,
+        9.73
+      ],
+      "loadAfter": [
+        9.12,
+        6.22,
+        9.53
+      ],
+      "windowSize": "1296x765",
+      "tookFocus": false,
+      "processes": [
+        {
+          "pid": 43713,
+          "ppid": 1,
+          "responsiblePid": 43713,
+          "name": "atelier-pilot",
+          "footprintMB": 27,
+          "footprintToolMB": 27
+        },
+        {
+          "pid": 43714,
+          "ppid": 1,
+          "responsiblePid": 43713,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 12.2,
+          "footprintToolMB": 12.2
+        },
+        {
+          "pid": 43715,
+          "ppid": 1,
+          "responsiblePid": 43713,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.5,
+          "footprintToolMB": 6.5
+        },
+        {
+          "pid": 43716,
+          "ppid": 1,
+          "responsiblePid": 43713,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 40.4,
+          "footprintToolMB": 40.3
+        },
+        {
+          "pid": 43717,
+          "ppid": 1,
+          "responsiblePid": 43713,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.9
+        }
+      ],
+      "startedAt": "2026-12-22T04:18:17.290Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-electron-4",
+    "metrics": {
+      "windowS": 1.254,
+      "settleS": null,
+      "idleFootprintMB": 326.8,
+      "idleFootprintToolMB": 326.7,
+      "processCount": 5,
+      "idleCpuPercent": 29.765
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        9.12,
+        6.22,
+        9.53
+      ],
+      "loadAfter": [
+        5.16,
+        5.85,
+        9.07
+      ],
+      "windowSize": "1418x835",
+      "tookFocus": false,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-4",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-4"
+      },
+      "processes": [
+        {
+          "pid": 44175,
+          "ppid": 1,
+          "responsiblePid": 44175,
+          "name": "Atelier",
+          "footprintMB": 41.8,
+          "footprintToolMB": 41.8
+        },
+        {
+          "pid": 44176,
+          "ppid": 44175,
+          "responsiblePid": 44175,
+          "name": "Atelier Helper",
+          "footprintMB": 203.8,
+          "footprintToolMB": 203.8
+        },
+        {
+          "pid": 44177,
+          "ppid": 44175,
+          "responsiblePid": 44175,
+          "name": "Atelier Helper",
+          "footprintMB": 7.2,
+          "footprintToolMB": 7.2
+        },
+        {
+          "pid": 44178,
+          "ppid": 44175,
+          "responsiblePid": 44175,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 59,
+          "footprintToolMB": 58.9
+        },
+        {
+          "pid": 44259,
+          "ppid": 44175,
+          "responsiblePid": 44175,
+          "name": "Atelier Helper",
+          "footprintMB": 15,
+          "footprintToolMB": 15
+        }
+      ],
+      "startedAt": "2026-12-22T04:19:48.871Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-tauri-5",
+    "metrics": {
+      "windowS": 0.672,
+      "settleS": 1.126,
+      "idleFootprintMB": 107.9,
+      "idleFootprintToolMB": 107.8,
+      "processCount": 5,
+      "idleCpuPercent": 0.012
+    },
+    "context": {
+      "app": "tauri",
+      "loadAtLaunch": [
+        5.16,
+        5.85,
+        9.07
+      ],
+      "loadAfter": [
+        3.34,
+        5.03,
+        8.43
+      ],
+      "windowSize": "1440x849",
+      "tookFocus": false,
+      "processes": [
+        {
+          "pid": 44459,
+          "ppid": 1,
+          "responsiblePid": 44459,
+          "name": "atelier-pilot",
+          "footprintMB": 29.9,
+          "footprintToolMB": 29.8
+        },
+        {
+          "pid": 44460,
+          "ppid": 1,
+          "responsiblePid": 44459,
+          "name": "com.apple.WebKit.GPU",
+          "footprintMB": 13.5,
+          "footprintToolMB": 13.5
+        },
+        {
+          "pid": 44461,
+          "ppid": 1,
+          "responsiblePid": 44459,
+          "name": "com.apple.WebKit.Networking",
+          "footprintMB": 6.4,
+          "footprintToolMB": 6.4
+        },
+        {
+          "pid": 44462,
+          "ppid": 1,
+          "responsiblePid": 44459,
+          "name": "com.apple.WebKit.WebContent",
+          "footprintMB": 55.2,
+          "footprintToolMB": 55.2
+        },
+        {
+          "pid": 44464,
+          "ppid": 1,
+          "responsiblePid": 44459,
+          "name": "/System/Library/Frameworks/AudioToolbox.framework/XPCServices/com.apple.audio.SandboxHelper.xpc/Contents/MacOS/com.apple.audio.SandboxHelper",
+          "footprintMB": 2.9,
+          "footprintToolMB": 2.9
+        }
+      ],
+      "startedAt": "2026-12-22T04:21:21.113Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  },
+  {
+    "name": "run1-electron-5",
+    "metrics": {
+      "windowS": 0.82,
+      "settleS": null,
+      "idleFootprintMB": 313,
+      "idleFootprintToolMB": 311.9,
+      "processCount": 5,
+      "idleCpuPercent": 31.087
+    },
+    "context": {
+      "app": "electron",
+      "loadAtLaunch": [
+        3.15,
+        4.96,
+        8.39
+      ],
+      "loadAfter": [
+        6.97,
+        5.57,
+        8.26
+      ],
+      "windowSize": "1418x837",
+      "tookFocus": false,
+      "userData": {
+        "name": "AtelierBench",
+        "switchOnly": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-5",
+        "effective": "/private/var/folders/90/rbqmsrkx7tggtmd9980df2zh0000gn/T/atelier-bench-7t7YYs/profile-electron-5"
+      },
+      "processes": [
+        {
+          "pid": 44859,
+          "ppid": 1,
+          "responsiblePid": 44859,
+          "name": "Atelier",
+          "footprintMB": 41.3,
+          "footprintToolMB": 41.3
+        },
+        {
+          "pid": 44860,
+          "ppid": 44859,
+          "responsiblePid": 44859,
+          "name": "Atelier Helper",
+          "footprintMB": 198.2,
+          "footprintToolMB": 198.1
+        },
+        {
+          "pid": 44861,
+          "ppid": 44859,
+          "responsiblePid": 44859,
+          "name": "Atelier Helper",
+          "footprintMB": 7.3,
+          "footprintToolMB": 7.2
+        },
+        {
+          "pid": 44862,
+          "ppid": 44859,
+          "responsiblePid": 44859,
+          "name": "Atelier Helper (Renderer)",
+          "footprintMB": 50.9,
+          "footprintToolMB": 50
+        },
+        {
+          "pid": 44863,
+          "ppid": 44859,
+          "responsiblePid": 44859,
+          "name": "Atelier Helper",
+          "footprintMB": 15.3,
+          "footprintToolMB": 15.3
+        }
+      ],
+      "startedAt": "2026-12-22T04:22:52.742Z",
+      "leftoverPids": [],
+      "note": "first pass; per-process CPU and window visibility not recorded"
+    }
+  }
+]
