@@ -2,7 +2,10 @@
 .canvas-frame {
   position: fixed;
   inset: 0;
-  background: var(--canvas-bg);
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(circle, var(--canvas-dot) 0.7px, transparent 1.15px);
+  background-size: var(--grid-step, 21px) var(--grid-step, 21px);
+  background-position: var(--grid-x, 0px) var(--grid-y, 0px);
   overflow: hidden;
   isolation: isolate;
   touch-action: none;
@@ -107,20 +110,45 @@
   box-shadow: none;
 }
 .block.is-lifted {
-  scale: 1.015;
   cursor: grabbing;
 }
-.block.is-selected .block__card {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 2px;
+/* Selection and focus live on the OUTER frame (::before), never on the inner card. */
+
+/* Quiet padded frame: a thin rounded boundary around the card's gutter. Unfilled, so the canvas
+   dots show through. Purely visual (no hit area). Selected: the outline turns accent blue. */
+.block::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--frame-radius);
+  border: 1px solid var(--frame-border);
+  pointer-events: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-.block:focus-visible .block__card {
+.block.is-selected::before {
+  border-color: var(--accent);
+}
+.block:focus-visible::before {
   box-shadow: var(--focus-ring);
+}
+/* Far out the idle frame disappears, but a selected or focused one stays at every zoom. */
+.block.is-lod:not(.is-selected):not(:focus-visible)::before {
+  content: none;
+}
+/* Ink and free text stay freestanding: no frame, so focus rings the box itself. */
+.block--ink::before,
+.block--text::before {
+  content: none;
+}
+.block--ink:focus-visible,
+.block--text:focus-visible {
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
 }
 
 .block__card {
   position: absolute;
-  inset: var(--frame-pad); /* the block keeps the padding the Surface Field clears around the card */
+  inset: var(--frame-pad);
   overflow: hidden;
   border-radius: var(--card-radius);
   background: var(--card-bg);
@@ -356,22 +384,56 @@
   .block--board.is-drop-received .block__card { animation: none; }
 }
 
-/* Corner handles sit on the card's corners; the transparent border widens the hit area. */
+/* Corner handles: short, thick, rounded brackets hugging the outer frame's corners. The element is
+   an invisible, centred hit square on the corner (absolute, so tile geometry and drag are
+   untouched); the visible bracket is its ::after, following the frame's corner radius. */
+.block {
+  --handle-hit: 32px;
+  --handle-arm: 30px;
+  --handle-stroke: 3px;
+  --bracket-r: var(--frame-radius);
+}
+@media (pointer: coarse) {
+  .block { --handle-hit: 44px; }
+}
+/* Freestanding ink/text have no gutter: tighter corner. */
+.block--ink,
+.block--text {
+  --bracket-r: 6px;
+  --handle-arm: 18px;
+}
 .block__handle {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  box-sizing: content-box;
-  border: 4px solid transparent;
-  background: #fff padding-box;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-  border-radius: 9px;
+  width: var(--handle-hit);
+  height: var(--handle-hit);
   translate: -50% -50%;
+  background: transparent;
+  touch-action: none;
 }
-.block__handle--tl { left: var(--frame-pad); top: var(--frame-pad); cursor: nwse-resize; }
-.block__handle--tr { left: calc(100% - var(--frame-pad)); top: var(--frame-pad); cursor: nesw-resize; }
-.block__handle--bl { left: var(--frame-pad); top: calc(100% - var(--frame-pad)); cursor: nesw-resize; }
-.block__handle--br { left: calc(100% - var(--frame-pad)); top: calc(100% - var(--frame-pad)); cursor: nwse-resize; }
+.block__handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--handle-arm);
+  height: var(--handle-arm);
+  box-sizing: border-box;
+  border: 0 solid var(--accent);
+  border-radius: var(--bracket-r);
+  pointer-events: none;
+  /* Centre the stroke on the 1px frame line. */
+  margin: -1px 0 0 -1px;
+}
+.block__handle--tl { left: 0; top: 0; cursor: nwse-resize; }
+.block__handle--tr { left: 100%; top: 0; cursor: nesw-resize; }
+.block__handle--bl { left: 0; top: 100%; cursor: nesw-resize; }
+.block__handle--br { left: 100%; top: 100%; cursor: nwse-resize; }
+.block__handle--tl::after { border-width: var(--handle-stroke) 0 0 var(--handle-stroke); }
+.block__handle--tr::after { border-width: var(--handle-stroke) var(--handle-stroke) 0 0; translate: -100% 0; margin-left: 1px; }
+.block__handle--bl::after { border-width: 0 0 var(--handle-stroke) var(--handle-stroke); translate: 0 -100%; margin-top: 1px; }
+.block__handle--br::after { border-width: 0 var(--handle-stroke) var(--handle-stroke) 0; translate: -100% -100%; margin: 1px; }
+/* Handles soften while the block is being dragged so the lift stays calm. */
+.block.is-lifted .block__handle::after { opacity: 0.6; }
 
 /* Drag on empty canvas: selection box in frame px. */
 .marquee {
@@ -533,6 +595,7 @@
   .block__img,
   .block__caption,
   .block__visit,
+  .block::before,
   .canvas-frame {
     transition: none;
   }

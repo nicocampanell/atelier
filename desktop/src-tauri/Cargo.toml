@@ -9,12 +9,33 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] } # Hashes include parsed timestamps.
+# Search inference. tokenizers 1.0 and newer ORT releases change results; upgrade with the golden tests.
+ort = "=2.0.0-rc.15"
+tokenizers = { version = "0.22.2", default-features = false, features = ["onig"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+lcms2 = "6" # The colour engine libvips uses, so wide-gamut photos convert the same.
+realfft = "3"
+regex = "1"
+sha2 = "0.10"
 objc2 = { version = "0.6", optional = true }
 
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 smoke = ["dep:objc2"]
-# Set by tauri.bundle.conf.json: run search from the files shipped inside the .app.
-bundled = []
+
+[dev-dependencies]
+base64 = "0.22"
+
+# Image resizing and the mel front end are far too slow in an unoptimised test build.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+strip = true
+lto = "thin"

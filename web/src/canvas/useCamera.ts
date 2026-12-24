@@ -123,6 +123,14 @@ function createCamera(
     raf = 0;
     const world = worldRef.current;
     if (world) world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.zoom})`;
+    const grid = frameRef.current?.style;
+    if (grid) {
+      // Keep every other dot at low zoom so the canvas doesn't turn into a dense texture.
+      const step = (cam.zoom < 0.5 ? 42 : 21) * cam.zoom;
+      grid.setProperty('--grid-step', `${step}px`);
+      grid.setProperty('--grid-x', `${cam.x - step / 2}px`);
+      grid.setProperty('--grid-y', `${cam.y - step / 2}px`);
+    }
     listeners.forEach((l) => l(cam));
   };
   const schedule = () => {

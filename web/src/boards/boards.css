@@ -48,7 +48,7 @@
   display: block;
   border-radius: var(--frame-radius);
   background: transparent;
-  border: 1px solid transparent;
+  border: 1px solid var(--frame-border);
   cursor: pointer;
   outline: none;
   transition:
@@ -282,7 +282,8 @@
   box-shadow: var(--focus-ring);
 }
 
-/* "+ New board": a rectangle with an animated painted fill. The tile never moves; only the colour drifts inside it. */
+/* "+ New board": a rectangle with a painted fill. The tile never moves; the colour drifts inside it
+   only while hovered or keyboard-focused, so an idle overview draws no frames. */
 @property --pa { syntax: '<number>'; inherits: true; initial-value: 0; }
 @property --pb { syntax: '<number>'; inherits: true; initial-value: 0; }
 @keyframes paint-a { from { --pa: -1; } to { --pa: 1; } }
@@ -303,6 +304,9 @@
   font-size: 15px;
   font-weight: 500;
   animation: paint-a 9s ease-in-out infinite alternate, paint-b 13s ease-in-out infinite alternate;
+  /* Negative delays pick the resting frame: a paused animation holds it. */
+  animation-delay: -3s, -4s;
+  animation-play-state: paused;
   transition: filter var(--dur-fast) var(--ease-out);
 }
 .tile--new .tile__frame::before,
@@ -331,6 +335,10 @@
 }
 .tile--new .tile__frame > * {
   position: relative;
+}
+.tile--new .tile__frame:hover,
+.tile--new .tile__frame:focus-visible {
+  animation-play-state: running;
 }
 .tile--new .tile__frame:hover {
   filter: saturate(1.12) brightness(1.03);

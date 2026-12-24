@@ -1,7 +1,21 @@
+#[cfg(test)]
+mod golden;
+mod index;
 mod inference;
+mod media;
+mod model;
+mod worker;
 use tauri::{webview::NewWindowResponse, WebviewUrl, WebviewWindowBuilder};
 
+pub type Res<T> = Result<T, String>;
+
 fn main() {
+    // The search worker is this binary. Branch before Tauri or AppKit starts.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == inference::WORKER_FLAG) {
+        let ok = args.next().is_some_and(|file| worker::run(file.as_ref()).is_ok());
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![inference::local_inference])
         .setup(|app| {

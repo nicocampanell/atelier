@@ -1,0 +1,488 @@
+{
+ "note": "Rust worker from the release bundle, alternated with the baseline Node worker (nodeSameSession) on 2026-12-24. Other programs were running; load averages are per run.",
+ "worker": {
+  "median": {
+   "indexing": {
+    "textOnly": {
+     "now": 371.2,
+     "peak": 397.4
+    },
+    "textAndVision": {
+     "now": 599.7,
+     "peak": 675.9
+    },
+    "allModalities": {
+     "now": 647.8,
+     "peak": 675
+    },
+    "textEmbedMs": 58.3,
+    "firstTextMs": 715,
+    "firstImageMs": 7217,
+    "imageEmbedMs": 5283.9,
+    "videoFourFramesMs": 7963,
+    "audioMs": 651
+   },
+   "searching": {
+    "footprint": {
+     "now": 370.3,
+     "peak": 398.3
+    },
+    "coldLiteralMs": 25,
+    "coldFirstQueryMs": 760,
+    "warmP50Ms": 29.5,
+    "warmP95Ms": 32.8,
+    "repeatP50Ms": 0.1
+   }
+  },
+  "runs": [
+   {
+    "run": 1,
+    "loadBefore": [
+     22.99,
+     21.78,
+     16.75
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 389.5,
+      "peak": 397
+     },
+     "textAndVision": {
+      "now": 585.5,
+      "peak": 585.5
+     },
+     "allModalities": {
+      "now": 647.8,
+      "peak": 673.3
+     },
+     "textEmbedMs": 110.4,
+     "firstTextMs": 2153,
+     "firstImageMs": 8103,
+     "imageEmbedMs": 7285.1,
+     "videoFourFramesMs": 7963,
+     "audioMs": 541
+    },
+    "searching": {
+     "footprint": {
+      "now": 370.3,
+      "peak": 398.3
+     },
+     "coldLiteralMs": 23.7,
+     "coldFirstQueryMs": 760,
+     "warmP50Ms": 30.4,
+     "warmP95Ms": 38.3,
+     "repeatP50Ms": 0.1
+    },
+    "loadAfter": [
+     12.4,
+     20.68,
+     18.16
+    ]
+   },
+   {
+    "run": 1,
+    "loadBefore": [
+     8.53,
+     14.62,
+     16.18
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 370.4,
+      "peak": 397.7
+     },
+     "textAndVision": {
+      "now": 650.8,
+      "peak": 675.9
+     },
+     "allModalities": {
+      "now": 701.7,
+      "peak": 701.7
+     },
+     "textEmbedMs": 53.4,
+     "firstTextMs": 692,
+     "firstImageMs": 4758,
+     "imageEmbedMs": 5011.5,
+     "videoFourFramesMs": 7831,
+     "audioMs": 651
+    },
+    "searching": {
+     "footprint": {
+      "now": 370,
+      "peak": 398.8
+     },
+     "coldLiteralMs": 25,
+     "coldFirstQueryMs": 802,
+     "warmP50Ms": 29.5,
+     "warmP95Ms": 32.5,
+     "repeatP50Ms": 0.1
+    },
+    "loadAfter": [
+     6.03,
+     11.33,
+     14.59
+    ]
+   },
+   {
+    "run": 1,
+    "loadBefore": [
+     8.17,
+     9.28,
+     12.74
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 371.2,
+      "peak": 397.4
+     },
+     "textAndVision": {
+      "now": 599.7,
+      "peak": 675.9
+     },
+     "allModalities": {
+      "now": 640.5,
+      "peak": 675
+     },
+     "textEmbedMs": 58.3,
+     "firstTextMs": 715,
+     "firstImageMs": 7217,
+     "imageEmbedMs": 5283.9,
+     "videoFourFramesMs": 9001,
+     "audioMs": 842
+    },
+    "searching": {
+     "footprint": {
+      "now": 371.3,
+      "peak": 398.3
+     },
+     "coldLiteralMs": 26.3,
+     "coldFirstQueryMs": 756,
+     "warmP50Ms": 29.4,
+     "warmP95Ms": 32.8,
+     "repeatP50Ms": 0.1
+    },
+    "loadAfter": [
+     17.68,
+     20.06,
+     17.15
+    ]
+   }
+  ]
+ },
+ "nodeSameSession": {
+  "median": {
+   "indexing": {
+    "textOnly": {
+     "now": 1161.8,
+     "peak": 1161.8
+    },
+    "textAndVision": {
+     "now": 1750,
+     "peak": 1924.7
+    },
+    "allModalities": {
+     "now": 1932.3,
+     "peak": 1932.3
+    },
+    "textEmbedMs": 45.4,
+    "firstTextMs": 2832,
+    "firstImageMs": 9973,
+    "imageEmbedMs": 10942,
+    "videoFourFramesMs": 18682,
+    "audioMs": 603
+   },
+   "searching": {
+    "footprint": {
+     "now": 1188.1,
+     "peak": 1188.1
+    },
+    "coldLiteralMs": 53.4,
+    "coldFirstQueryMs": 3503,
+    "warmP50Ms": 58.8,
+    "warmP95Ms": 210.9,
+    "repeatP50Ms": 41.3
+   }
+  },
+  "runs": [
+   {
+    "run": 1,
+    "loadBefore": [
+     13.99,
+     18.3,
+     11.89
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 1161.8,
+      "peak": 1161.8
+     },
+     "textAndVision": {
+      "now": 1735.1,
+      "peak": 1813.4
+     },
+     "allModalities": {
+      "now": 1880.2,
+      "peak": 1932
+     },
+     "textEmbedMs": 332.9,
+     "firstTextMs": 18512,
+     "firstImageMs": 15216,
+     "imageEmbedMs": 24321.1,
+     "videoFourFramesMs": 46839,
+     "audioMs": 2456
+    },
+    "searching": {
+     "footprint": {
+      "now": 1188.1,
+      "peak": 1188.1
+     },
+     "coldLiteralMs": 114.7,
+     "coldFirstQueryMs": 12801,
+     "warmP50Ms": 137.7,
+     "warmP95Ms": 278.1,
+     "repeatP50Ms": 149.6
+    },
+    "loadAfter": [
+     22.99,
+     21.78,
+     16.75
+    ]
+   },
+   {
+    "run": 1,
+    "loadBefore": [
+     12.4,
+     20.68,
+     18.16
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 1194.3,
+      "peak": 1194.3
+     },
+     "textAndVision": {
+      "now": 1750,
+      "peak": 2034.2
+     },
+     "allModalities": {
+      "now": 1932.3,
+      "peak": 1932.3
+     },
+     "textEmbedMs": 45.4,
+     "firstTextMs": 2600,
+     "firstImageMs": 9973,
+     "imageEmbedMs": 10942,
+     "videoFourFramesMs": 15871,
+     "audioMs": 603
+    },
+    "searching": {
+     "footprint": {
+      "now": 1178.2,
+      "peak": 1178.2
+     },
+     "coldLiteralMs": 53.4,
+     "coldFirstQueryMs": 2254,
+     "warmP50Ms": 48.5,
+     "warmP95Ms": 107,
+     "repeatP50Ms": 41.3
+    },
+    "loadAfter": [
+     8.53,
+     14.62,
+     16.18
+    ]
+   },
+   {
+    "run": 1,
+    "loadBefore": [
+     6.03,
+     11.33,
+     14.59
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 1154.5,
+      "peak": 1154.5
+     },
+     "textAndVision": {
+      "now": 1865.7,
+      "peak": 1924.7
+     },
+     "allModalities": {
+      "now": 1963.1,
+      "peak": 1963.7
+     },
+     "textEmbedMs": 42,
+     "firstTextMs": 2832,
+     "firstImageMs": 8854,
+     "imageEmbedMs": 8915.4,
+     "videoFourFramesMs": 18682,
+     "audioMs": 570
+    },
+    "searching": {
+     "footprint": {
+      "now": 1206.3,
+      "peak": 1206.3
+     },
+     "coldLiteralMs": 51.1,
+     "coldFirstQueryMs": 3503,
+     "warmP50Ms": 58.8,
+     "warmP95Ms": 210.9,
+     "repeatP50Ms": 36.9
+    },
+    "loadAfter": [
+     8.17,
+     9.28,
+     12.74
+    ]
+   }
+  ]
+ },
+ "largestInputs": {
+  "note": "One video: six 400px frames and 30 s of audio.",
+  "node": {
+   "peakMB": 2026,
+   "ms": 29731
+  },
+  "rust": {
+   "peakMB": 738,
+   "ms": 13960
+  },
+  "minCos": 0.9999963
+ },
+ "wholeApp": {
+  "median": {
+   "wholeAppPeak": 1020.1,
+   "wholeAppMedianWhileWorkerRuns": 790.5,
+   "appAndWebKitMedian": 306.6,
+   "wholeAppMedianWithoutWorker": 96.5,
+   "workerPeak": 525.9,
+   "workerMedian": 283.9
+  },
+  "medianByRole": {
+   "app": 33.4,
+   "com.apple.WebKit.WebContent": 201.9,
+   "com.apple.WebKit.Networking": 8.8,
+   "com.apple.WebKit.GPU": 72.3,
+   "worker": 232
+  },
+  "runs": [
+   {
+    "measuredAt": "2026-12-24T06:17:14.694Z",
+    "smokeExit": 0,
+    "loadBefore": [
+     24.21,
+     20.44,
+     12.16
+    ],
+    "loadAfter": [
+     13.99,
+     18.3,
+     11.89
+    ],
+    "samples": 409,
+    "units": "MB",
+    "wholeAppPeak": 1003.4,
+    "wholeAppMedianWhileWorkerRuns": 790.5,
+    "appAndWebKitMedian": 306.6,
+    "wholeAppMedianWithoutWorker": 96.5,
+    "workerPeak": 525.8,
+    "workerMedian": 398.1,
+    "roles": [
+     "app",
+     "com.apple.WebKit.WebContent",
+     "com.apple.WebKit.Networking",
+     "com.apple.WebKit.GPU",
+     "worker"
+    ]
+   },
+   {
+    "measuredAt": "2026-12-24T06:50:13.648Z",
+    "smokeExit": 0,
+    "loadBefore": [
+     10.75,
+     17.75,
+     16.47
+    ],
+    "loadAfter": [
+     11.22,
+     17.01,
+     16.26
+    ],
+    "samples": 305,
+    "units": "MB",
+    "wholeAppPeak": 1020.1,
+    "wholeAppMedianWhileWorkerRuns": 771,
+    "appAndWebKitMedian": 278.5,
+    "wholeAppMedianWithoutWorker": 93.9,
+    "workerPeak": 525.3,
+    "workerMedian": 222.3,
+    "roles": [
+     "app",
+     "com.apple.WebKit.WebContent",
+     "com.apple.WebKit.Networking",
+     "com.apple.WebKit.GPU",
+     "worker"
+    ]
+   },
+   {
+    "measuredAt": "2026-12-24T06:50:52.271Z",
+    "smokeExit": 0,
+    "loadBefore": [
+     11.22,
+     17.01,
+     16.26
+    ],
+    "loadAfter": [
+     8.79,
+     15.78,
+     15.84
+    ],
+    "samples": 301,
+    "units": "MB",
+    "wholeAppPeak": 1101.3,
+    "wholeAppMedianWhileWorkerRuns": 800.4,
+    "appAndWebKitMedian": 311.1,
+    "wholeAppMedianWithoutWorker": 88,
+    "workerPeak": 657.7,
+    "workerMedian": 283.9,
+    "roles": [
+     "app",
+     "com.apple.WebKit.GPU",
+     "com.apple.WebKit.WebContent",
+     "com.apple.WebKit.Networking",
+     "worker"
+    ]
+   },
+   {
+    "measuredAt": "2026-12-24T06:51:36.958Z",
+    "smokeExit": 0,
+    "loadBefore": [
+     7.97,
+     15.38,
+     15.69
+    ],
+    "loadAfter": [
+     8.1,
+     14.65,
+     15.42
+    ],
+    "samples": 297,
+    "units": "MB",
+    "wholeAppPeak": 960.5,
+    "wholeAppMedianWhileWorkerRuns": 741.4,
+    "appAndWebKitMedian": 293.4,
+    "wholeAppMedianWithoutWorker": 98.7,
+    "workerPeak": 525.9,
+    "workerMedian": 232,
+    "medianByRole": {
+     "app": 33.4,
+     "com.apple.WebKit.WebContent": 201.9,
+     "com.apple.WebKit.Networking": 8.8,
+     "com.apple.WebKit.GPU": 72.3,
+     "worker": 232
+    }
+   }
+  ]
+ }
+}

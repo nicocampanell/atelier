@@ -1,7 +1,14 @@
 interface DesktopCapture { id: string; bytes?: Uint8Array; kind?: 'image' | 'note' | 'link'; text?: string; url?: string; source?: string; title?: string }
 
 interface Window {
-  atelierSearch?: Pick<NonNullable<Window['atelierDesktop']>, 'embed' | 'onRetryIndex'> & {
+  atelierSearch?: Pick<NonNullable<Window['atelierDesktop']>, 'onRetryIndex'> & {
+    /** The desktop operations plus the pilot's own. `warm` and superseded searches don't reply with
+     * an id list; see search/pilotSearch.ts. */
+    embed(input:
+      | Parameters<NonNullable<Window['atelierDesktop']>['embed']>[0]
+      | { op: 'warm' }
+      | { op: 'search'; query: string; kind?: string; queryId?: string; literalOnly?: boolean }
+    ): Promise<string[]>;
     /** Deletes this account's on-device index, then signs out and reloads. */
     signOut(): Promise<void>;
   };

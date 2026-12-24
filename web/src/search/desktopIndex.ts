@@ -11,7 +11,10 @@ export function startIndex() {
   let pending = false;
   async function index(ref: Reference) {
     const { id, kind } = ref;
-    const text = [ref.title, ref.body, ref.thought, ref.source, ref.url, ...ref.tags].filter(Boolean).join('\n').slice(0,8192);
+    let text = [ref.title, ref.body, ref.thought, ref.source, ref.url, ...ref.tags].filter(Boolean).join('\n').slice(0,8192);
+    // The pilot's Rust bridge rejects a request holding half a surrogate pair (the cut above can
+    // make one). U+FFFD is what Node hashed and embedded for it, so stored vectors stay valid.
+    if (window.atelierSearch) text = text.replace(/\p{Surrogate}/gu, '\uFFFD');
     if (done.get(id) === text) return;
     const row = { op:'index' as const, id, kind, text };
     let payload: Parameters<typeof api.embed>[0] = row;

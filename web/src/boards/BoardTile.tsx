@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, 
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { BOARD_TILE_H, BOARD_TILE_W, type BoardMeta } from '../state/contracts';
 import { REF_DRAG_MIME, type BoardItem } from '../types';
-import { FRAME_PAD } from '../canvas/surfaceBridge';
+import { FRAME_PAD } from '../canvas/frame';
 import { BoardPreview } from './BoardPreview';
 import { useFileDrop } from '../add/useFileDrop';
 import { countReferences, useReferences } from '../refs/store';
@@ -15,9 +15,6 @@ export interface TileActions {
   move(id: string, dx: number, dy: number): void;
   /** World px per screen px is 1 / zoom; the overview supplies the live zoom. */
   zoom(): number;
-  dragStart(pointerId: number, id: string): void;
-  dragMove(pointerId: number, id: string, tx: number, ty: number): void;
-  dragEnd(): void;
   rename(id: string, name: string): void;
   setCover(id: string, refId?: string): void;
   remove(id: string): void;
@@ -49,8 +46,6 @@ interface Drag {
   lx: number;
   ly: number;
   started: boolean;
-  tx: number;
-  ty: number;
 }
 
 function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: Props) {
@@ -93,7 +88,7 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
     if (e.button !== 0 || renaming) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, started: false, tx: 0, ty: 0 };
+    drag.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, started: false };
   };
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -102,24 +97,19 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
       if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < DRAG_THRESHOLD) return;
       d.started = true;
       setMenu('closed');
-      actions.dragStart(d.pointerId, id);
     }
     const z = actions.zoom();
     const dx = (e.clientX - d.lx) / z;
     const dy = (e.clientY - d.ly) / z;
     d.lx = e.clientX;
     d.ly = e.clientY;
-    d.tx += dx;
-    d.ty += dy;
     actions.move(id, dx, dy);
-    actions.dragMove(d.pointerId, id, d.tx, d.ty);
   };
   const onPointerUp = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
     if (!d || d.pointerId !== e.pointerId) return;
     drag.current = null;
-    if (d.started) actions.dragEnd();
-    else if (e.type === 'pointerup') actions.open(id);
+    if (!d.started && e.type === 'pointerup') actions.open(id);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget) return;

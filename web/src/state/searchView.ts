@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BoardItem, Camera, Reference } from '../types';
-import { FRAME_PAD } from '../canvas/surfaceBridge';
+import { FRAME_PAD } from '../canvas/frame';
 import type { CameraApi } from '../canvas/useCamera';
 import { uid, type Board } from './board';
 

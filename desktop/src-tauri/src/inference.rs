@@ -1,9 +1,12 @@
-use std::{io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, Command, Stdio}, sync::{atomic::{AtomicU64, Ordering}, mpsc, Mutex}, time::Duration};
+use std::{io::{BufRead, BufReader, Write}, path::Path, process::{Child, ChildStdin, Command, Stdio}, sync::{atomic::{AtomicU64, Ordering}, mpsc, Mutex}, time::Duration};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tauri::Manager;
+use crate::index;
 
-const MAX_REQUEST: usize = 45 * 1024 * 1024;
+pub const MAX_REQUEST: usize = 45 * 1024 * 1024;
 const MAX_RESULT: usize = 2 * 1024 * 1024;
+pub const WORKER_FLAG: &str = "--inference-worker";
 const UNAVAILABLE: &str = "Local inference unavailable";
 // The worker never needs the network. macOS enforces that, whatever the model library does.
 const SANDBOX: &str = "(version 1)(allow default)(deny network*)";
@@ -14,15 +17,15 @@ pub enum Kind { Image, Link, Note, Video }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Frame { bytes: Vec<u8>, timestamp: f64 }
+pub struct Frame { pub bytes: Vec<u8>, pub timestamp: f64 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Video {
-    frames: Vec<Frame>,
-    duration: f64,
+    pub frames: Vec<Frame>,
+    pub duration: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    samples: Option<Vec<f32>>,
+    pub samples: Option<Vec<f32>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -30,11 +33,19 @@ pub struct Video {
 pub enum Request {
     /// Deletes this account's index. Handled here; the worker never sees it.
     Clear {},
+    /// Loads the text model ahead of the first query.
+    Warm {},
     Reconcile { ids: Vec<String> },
     Search {
         query: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<Kind>,
+        /// Keyword matches now, answered by the app process without the worker.
+        #[serde(rename = "literalOnly", skip_serializing_if = "Option::is_none")]
+        literal_only: Option<bool>,
+        /// Echoed back. A search with a newer ID supersedes queued ones.
+        #[serde(rename = "queryId", skip_serializing_if = "Option::is_none")]
+        query_id: Option<String>,
     },
     Index {
         id: String,
@@ -51,12 +62,13 @@ fn valid_id(id: &str) -> bool {
     id.strip_prefix("u-").is_some_and(|rest| (1..=90).contains(&rest.len()) && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
 }
 
-// Limits mirror local-inference.cjs; lengths are UTF-16 units, as the renderer counts them.
-fn valid(request: &Request) -> bool {
+// Limits mirror the Electron bridge (embed.cjs); lengths are UTF-16 units, as the renderer counts them.
+pub fn valid(request: &Request) -> bool {
     match request {
-        Request::Clear {} => true,
+        Request::Clear {} | Request::Warm {} => true,
         Request::Reconcile { ids } => ids.len() <= 100_000 && ids.iter().all(|id| valid_id(id)),
-        Request::Search { query, .. } => query.encode_utf16().count() <= 1024,
+        Request::Search { query, query_id, .. } => query.encode_utf16().count() <= 1024
+            && query_id.as_ref().is_none_or(|q| q.len() <= 64 && q.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')),
         Request::Index { id, kind, text, bytes, video } => valid_id(id)
             && text.encode_utf16().count() <= 8192
             && bytes.as_ref().is_none_or(|b| b.len() <= 25 * 1024 * 1024)
@@ -75,23 +87,6 @@ fn valid_account(id: &str) -> bool {
     })
 }
 
-/// What runs the worker. A bundle uses only what it ships; a dev build uses the source tree.
-struct Runtime { node: PathBuf, script: PathBuf }
-
-#[cfg(feature = "bundled")]
-fn runtime(app: &tauri::AppHandle) -> Result<Runtime, String> {
-    let exe = std::env::current_exe().map_err(|_| UNAVAILABLE)?;
-    Ok(Runtime {
-        node: exe.parent().ok_or(UNAVAILABLE)?.join("node"),
-        script: app.path().resource_dir().map_err(|_| UNAVAILABLE)?.join("worker/local-inference.cjs"),
-    })
-}
-
-#[cfg(not(feature = "bundled"))]
-fn runtime(_: &tauri::AppHandle) -> Result<Runtime, String> {
-    Ok(Runtime { node: "node".into(), script: Path::new(env!("CARGO_MANIFEST_DIR")).join("../local-inference.cjs") })
-}
-
 struct Worker { user: String, child: Child, input: ChildStdin, output: mpsc::Receiver<String> }
 impl Drop for Worker {
     fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); }
@@ -99,18 +94,22 @@ impl Drop for Worker {
 static WORKER: Mutex<Option<Worker>> = Mutex::new(None);
 /// Counts index deletions, so a request queued before one cannot recreate the index after it.
 static CLEARS: AtomicU64 = AtomicU64::new(0);
+/// The newest search's `queryId`.
+static LATEST: Mutex<Option<String>> = Mutex::new(None);
 
-fn spawn(user: &str, dir: &Path, runtime: &Runtime) -> Result<Worker, String> {
+fn superseded(query_id: Option<&str>) -> bool {
+    query_id.is_some_and(|id| LATEST.lock().is_ok_and(|latest| latest.as_deref() != Some(id)))
+}
+
+/// The worker is this executable again, with the network denied by macOS.
+fn spawn(user: &str, dir: &Path, exe: &Path) -> Result<Worker, String> {
     std::fs::create_dir_all(dir).map_err(|_| "Local storage unavailable")?;
     let mut command = Command::new("/usr/bin/sandbox-exec");
-    command.args(["-p", SANDBOX]).arg(&runtime.node).arg(&runtime.script).arg(dir.join("index.sqlite"));
-    // NODE_OPTIONS and friends must not reach the shipped runtime. HOME locates the model cache.
-    #[cfg(feature = "bundled")]
-    {
-        command.env_clear();
-        for name in ["HOME", "TMPDIR"] {
-            if let Some(value) = std::env::var_os(name) { command.env(name, value); }
-        }
+    command.args(["-p", SANDBOX]).arg(exe).arg(WORKER_FLAG).arg(dir.join("index.sqlite"));
+    // Nothing else in the environment may steer the runtime. HOME locates the model cache.
+    command.env_clear();
+    for name in ["HOME", "TMPDIR"] {
+        if let Some(value) = std::env::var_os(name) { command.env(name, value); }
     }
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn().map_err(|_| UNAVAILABLE)?;
@@ -133,17 +132,19 @@ fn clear(dir: &Path) -> Result<(), String> {
     }
 }
 
-fn exchange(user: &str, dir: &Path, runtime: &Runtime, clears: u64, payload: &[u8]) -> Result<String, String> {
+/// `Ok(None)` means a newer search arrived while this one was queued.
+fn exchange(user: &str, dir: &Path, exe: &Path, clears: u64, query_id: Option<&str>, payload: &[u8]) -> Result<Option<String>, String> {
     let mut guard = WORKER.lock().map_err(|_| UNAVAILABLE)?;
     if CLEARS.load(Ordering::SeqCst) != clears { return Err(UNAVAILABLE.into()); }
+    if superseded(query_id) { return Ok(None); }
     // A second attempt covers a worker that exited for being idle just as the request arrived.
     for _ in 0..2 {
         if guard.as_mut().is_some_and(|w| w.user != user || !matches!(w.child.try_wait(), Ok(None))) { *guard = None; }
-        if guard.is_none() { *guard = Some(spawn(user, dir, runtime)?); }
+        if guard.is_none() { *guard = Some(spawn(user, dir, exe)?); }
         let worker = guard.as_mut().ok_or(UNAVAILABLE)?;
         if worker.input.write_all(payload).and_then(|_| worker.input.flush()).is_ok() {
             match worker.output.recv_timeout(Duration::from_secs(180)) {
-                Ok(line) => return Ok(line),
+                Ok(line) => return Ok(Some(line)),
                 Err(mpsc::RecvTimeoutError::Timeout) => { *guard = None; break; }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {}
             }
@@ -153,27 +154,50 @@ fn exchange(user: &str, dir: &Path, runtime: &Runtime, clears: u64, payload: &[u
     Err(UNAVAILABLE.into())
 }
 
+fn result(line: &str) -> Result<Value, String> {
+    if line.len() > MAX_RESULT { return Err("Invalid local inference result".into()); }
+    let response: Value = serde_json::from_str(line).map_err(|_| UNAVAILABLE)?;
+    let result = response.get("result").cloned().ok_or(UNAVAILABLE)?;
+    let ids = result.as_array().is_some_and(|ids| ids.iter().all(Value::is_string));
+    if !ids && result != json!({ "ok": true }) { return Err("Invalid local inference result".into()); }
+    Ok(result)
+}
+
+/// A search that sent a `queryId` gets it back beside the IDs.
+fn reply(query_id: Option<String>, ids: Value) -> Value {
+    match query_id {
+        Some(query_id) => json!({ "queryId": query_id, "ids": ids }),
+        None => ids,
+    }
+}
+
 #[tauri::command]
-pub async fn local_inference(app: tauri::AppHandle, window: tauri::WebviewWindow, user_id: String, input: Request) -> Result<Vec<String>, String> {
+pub async fn local_inference(app: tauri::AppHandle, window: tauri::WebviewWindow, user_id: String, input: Request) -> Result<Value, String> {
     if window.label() != "main" { return Err("Not allowed".into()); }
     if !valid_account(&user_id) { return Err("Invalid account".into()); }
     if !valid(&input) { return Err("Invalid request".into()); }
     let user = user_id.to_ascii_lowercase();
     let dir = app.path().app_data_dir().map_err(|_| "Local storage unavailable")?.join("search").join(&user);
     if matches!(input, Request::Clear {}) {
-        return tauri::async_runtime::spawn_blocking(move || clear(&dir).map(|_| Vec::new()))
+        return tauri::async_runtime::spawn_blocking(move || clear(&dir).map(|_| json!([])))
             .await.map_err(|_| "Local storage unavailable".to_string())?;
     }
-    let runtime = runtime(&app)?;
+    let query_id = match &input { Request::Search { query_id, .. } => query_id.clone(), _ => None };
+    if let (Some(id), Ok(mut latest)) = (&query_id, LATEST.lock()) { *latest = Some(id.clone()); }
+    let exe = std::env::current_exe().map_err(|_| UNAVAILABLE)?;
     let clears = CLEARS.load(Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || {
+        if let Request::Search { query, kind, literal_only: Some(true), .. } = &input {
+            let ids = index::literal_at(&dir.join("index.sqlite"), query, kind.as_ref()).map_err(|_| UNAVAILABLE)?;
+            return Ok(reply(query_id, json!(ids)));
+        }
         let mut payload = serde_json::to_vec(&input).map_err(|_| "Invalid request")?;
         if payload.len() > MAX_REQUEST { return Err("Request too large".into()); }
         payload.push(b'\n');
-        let line = exchange(&user, &dir, &runtime, clears, &payload)?;
-        if line.len() > MAX_RESULT { return Err("Invalid local inference result".into()); }
-        let response: serde_json::Value = serde_json::from_str(&line).map_err(|_| UNAVAILABLE)?;
-        serde_json::from_value(response.get("result").cloned().ok_or(UNAVAILABLE)?).map_err(|_| "Invalid local inference result".into())
+        match exchange(&user, &dir, &exe, clears, query_id.as_deref(), &payload)? {
+            Some(line) => Ok(reply(query_id, result(&line)?)),
+            None => Ok(json!({ "queryId": query_id, "superseded": true })),
+        }
     }).await.map_err(|_| UNAVAILABLE.to_string())?
 }
 
@@ -190,10 +214,31 @@ mod tests {
         assert!(parse(r#"{"op":"clear"}"#));
         assert!(!parse(r#"{"op":"clear","path":"/etc"}"#));
         assert!(!parse(r#"{"op":"prepare"}"#));
+        assert!(parse(r#"{"op":"warm"}"#));
+        assert!(!parse(r#"{"op":"warm","path":"/etc"}"#));
+        assert!(parse(r#"{"op":"search","query":"dog","literalOnly":true,"queryId":"q_1-A"}"#));
+        assert!(!parse(r#"{"op":"search","query":"dog","queryId":"a b"}"#));
+        assert!(!parse(&format!(r#"{{"op":"search","query":"dog","queryId":"{}"}}"#, "a".repeat(65))));
+        assert!(!parse(r#"{"op":"search","query":"dog","literalOnly":"yes"}"#));
         assert!(!parse(r#"{"op":"search","query":"dog","path":"/etc"}"#));
         assert!(!parse(r#"{"op":"reconcile","ids":["../x"]}"#));
         assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":[256]}"#));
         assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"note","text":"x","video":{"frames":[],"duration":1}}"#));
+    }
+
+    #[test]
+    fn newer_search_supersedes_older_ones() {
+        *LATEST.lock().unwrap() = Some("b".into());
+        assert!(superseded(Some("a")) && !superseded(Some("b")) && !superseded(None));
+    }
+
+    #[test]
+    fn only_ids_or_ready_come_back_from_the_worker() {
+        assert_eq!(result(r#"{"result":["u-a"]}"#).unwrap(), json!(["u-a"]));
+        assert_eq!(result(r#"{"result":{"ok":true}}"#).unwrap(), json!({ "ok": true }));
+        for bad in [r#"{"error":"x"}"#, r#"{"result":[1]}"#, r#"{"result":{"path":"/"}}"#, "nonsense"] {
+            assert!(result(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
@@ -218,8 +263,7 @@ mod tests {
         clear(&mine).unwrap();
         assert!(!mine.exists() && other.join("index.sqlite").exists());
         clear(&mine).unwrap(); // Nothing to delete is fine.
-        let runtime = Runtime { node: "node".into(), script: "unused".into() };
-        assert!(exchange("user", &mine, &runtime, queued, b"{}\n").is_err());
+        assert!(exchange("user", &mine, Path::new("unused"), queued, None, b"{}\n").is_err());
         assert!(!mine.exists(), "a request queued before the clear recreated the index");
         std::fs::remove_dir_all(root).unwrap();
     }

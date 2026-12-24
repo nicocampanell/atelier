@@ -1,7 +1,6 @@
 /* Design tokens — shared by canvas and search. Light is default; dark via data-theme="dark"
    (set before first paint by index.html, then by src/theme/useTheme.ts). */
 :root {
-  --surface-field-tint: #000000;
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Shell + canvas */
@@ -12,7 +11,7 @@
   --header-h: 80px;      /* floating top bar: view toggle + search over the full-bleed canvas */
   --canvas-inset: 20px;  /* chrome margin (header padding, bottom bars) */
   --canvas-radius: 0px;
-  --field-color: #2a2722; /* Surface Field dot color (inherited `color`) */
+  --canvas-dot: rgba(42, 39, 34, 0.16);
 
   /* Block container frame (reference: content sits in a pale outlined frame) */
   --frame-bg: rgba(255, 255, 255, 0.28);
@@ -90,7 +89,7 @@
   --canvas-bg: #161614;
   --canvas-border: rgba(255, 255, 255, 0.07);
   --canvas-shadow: 0 0 0 0 transparent;
-  --field-color: #e9e5dc;
+  --canvas-dot: rgba(233, 229, 220, 0.19);
   --text: #f1eee8;
   --text-2: #b0aba2;
   --text-3: #7d7870;

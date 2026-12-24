@@ -18,6 +18,7 @@ import { StatusOverlay } from '../add/StatusOverlay';
 import { REF_DRAG_MIME, type Reference, type ReferenceKind } from '../types';
 import { useRecentSearches } from './useRecentSearches';
 import { useRecentlyViewed } from './useRecentlyViewed';
+import { runPilotSearch, stableMerge, warmSearch } from './pilotSearch';
 import './search.css';
 
 /** Tags with their counts, most used first. */
@@ -86,9 +87,32 @@ export function useSearchMatches(query: string, kind?: ReferenceKind) {
     return () => window.removeEventListener('atelier-index-ready', refresh);
   }, [q]);
   const [matches, setMatches] = useState<{ query: string; kind?: ReferenceKind; ids: string[] }>();
+  /** The query and kind the pilot already has results for. */
+  const answered = useRef<string>(undefined);
   useEffect(() => {
     const desktop = (window.atelierSearch ?? window.atelierDesktop);
     if (!q || (!desktop && backendStatus !== 'connected')) return;
+    if (window.atelierSearch) {
+      const key = `${kind}\n${q}`;
+      const cancel = runPilotSearch({
+        query: q,
+        kind,
+        literal: answered.current !== key,
+        onIds: (found) => {
+          answered.current = key;
+          const ids = found.map(id => 'local:' + id);
+          setMatches(previous => {
+            if (previous?.query !== q || previous.kind !== kind) return { query: q, kind, ids };
+            // Already showing results for this query: add to them without shuffling them.
+            const shown = (server: string[]) => filterReferences(q, [], undefined, server).map(r => 'local:' + r.id);
+            return { query: q, kind, ids: stableMerge(shown(previous.ids), shown(ids)) };
+          });
+        },
+      });
+      // After the keyword request, so loading the model never holds it up.
+      warmSearch();
+      return cancel;
+    }
     let live = true;
     const timer = window.setTimeout(() => {
       if (desktop) {
@@ -134,7 +158,8 @@ export function SearchBar({
   const [landed, setLanded] = useState(false);
   const [query, setQuery] = useState('');
   const [tags, setTags] = useState<string[]>([]);
-  const [active, setActive] = useState<number | null>(null);
+  // The id lets the pilot keep the same tile selected when more results arrive above it.
+  const [active, setActive] = useState<{ index: number; id?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const { list, byId } = useReferences();
   const allTags = useMemo(() => tagCounts(list), [list]);
@@ -238,6 +263,11 @@ export function SearchBar({
     el?.focus?.({ preventScroll: true });
   }, [open]);
 
+  // Pilot only: load the model when search opens, not at app start, so idle memory stays low.
+  useEffect(() => {
+    if (open) warmSearch();
+  }, [open]);
+
   // Escape closes.
   useEffect(() => {
     if (!open) return;
@@ -267,8 +297,11 @@ export function SearchBar({
 
   const items = filtersActive ? results : viewed;
   // While filtering, the first result is active by default so Enter works.
+  const moved = window.atelierSearch && active?.id ? items.findIndex((r) => r.id === active.id) : -1;
   const activeIndex =
-    items.length === 0 ? -1 : Math.min(active ?? (filtersActive ? 0 : -1), items.length - 1);
+    items.length === 0 ? -1
+      : moved >= 0 ? moved
+        : Math.min(active?.index ?? (filtersActive ? 0 : -1), items.length - 1);
   const activeItem = activeIndex >= 0 ? items[activeIndex] : undefined;
 
   // Keep the active tile visible.
@@ -369,7 +402,7 @@ export function SearchBar({
     }
     if (next !== null) {
       e.preventDefault();
-      if (n > 0) setActive(next);
+      if (n > 0) setActive({ index: next, id: items[next]?.id });
     }
   };
 
@@ -408,7 +441,7 @@ export function SearchBar({
   useLayoutEffect(() => {
     latest.current = {
       select: (i, r) => {
-        setActive(i);
+        setActive({ index: i, id: r.id });
         addViewed(r.id);
       },
       add: commitAdd,
@@ -491,6 +524,7 @@ export function SearchBar({
                   setActive(null);
                 }}
                 onKeyDown={onInputKeyDown}
+                onFocus={warmSearch}
               />
               {query && (
                 <button

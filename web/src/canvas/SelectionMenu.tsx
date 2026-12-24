@@ -4,7 +4,7 @@ import type { BoardItem } from '../types';
 import { refsInternal, useReference } from '../refs/store';
 import type { CameraApi } from './useCamera';
 import { ColorSwatch } from './ColorSwatch';
-import { FRAME_PAD } from './surfaceBridge';
+import { FRAME_PAD } from './frame';
 import '../add/add.css';
 import './tools.css';
 

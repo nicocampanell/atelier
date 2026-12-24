@@ -3,5 +3,3 @@ out/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/renderer/
-src-tauri/binaries/
-src-tauri/bundle-resources/

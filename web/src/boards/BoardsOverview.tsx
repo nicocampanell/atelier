@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { MAIN_ID, type BoardsStore } from '../state/contracts';
 import { refsStore } from '../refs/store';
-import { FRAME_PAD } from '../canvas/surfaceBridge';
 import type { CameraApi } from '../canvas/useCamera';
 import { BoardTile, NewBoardTile, type TileActions } from './BoardTile';
 import { newTileSlot, overviewFit, TILE_H, TILE_W } from './geometry';
@@ -21,9 +20,6 @@ export interface OverviewProps {
   onOpen(id: string): void;
   /** Files dropped from Finder onto a tile. */
   onFilesToBoard(id: string, files: File[]): void;
-  /** Surface Field footprint for a tile drag. */
-  carry(pointerId: number, origin: { id: string; x: number; y: number; w: number; h: number }[], tx: number, ty: number): void;
-  onDragging(dragging: boolean): void;
   /** The main area's free cards, drawn in the same layer so they fade and zoom with the tiles. */
   children?: ReactNode;
   /** A dragged selection of free cards is over a tile ('over'), or a tile just took it in ('received'). */
@@ -33,18 +29,17 @@ export interface OverviewProps {
 const PULSE_MS = 700;
 
 /** The boards overview: one tile per board in world space, plus a "+ New board" slot. */
-export function BoardsOverview({ store, camera, layerRef, focusId, focusing, fade, inert, onOpen, onFilesToBoard, carry, onDragging, children, drop }: OverviewProps) {
+export function BoardsOverview({ store, camera, layerRef, focusId, focusing, fade, inert, onOpen, onFilesToBoard, children, drop }: OverviewProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [pulseId, setPulseId] = useState<string | null>(null);
   const boards = useMemo(() => store.boards.filter((b) => !b.parentId), [store.boards]);
   const slot = useMemo(() => newTileSlot(boards), [boards]);
 
-  const latest = useRef({ store, onOpen, onFilesToBoard, carry, onDragging, boards });
+  const latest = useRef({ store, onOpen, onFilesToBoard });
   useEffect(() => {
-    latest.current = { store, onOpen, onFilesToBoard, carry, onDragging, boards };
+    latest.current = { store, onOpen, onFilesToBoard };
   });
 
-  const dragOrigin = useRef<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   const pulseTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(pulseTimer.current), []);
 
@@ -59,15 +54,6 @@ export function BoardsOverview({ store, camera, layerRef, focusId, focusing, fad
       open: (id) => latest.current.onOpen(id),
       move: (id, dx, dy) => latest.current.store.moveTile(id, dx, dy),
       zoom: () => camera.get().zoom,
-      dragStart: (_pointerId, id) => {
-        const b = latest.current.boards.find((m) => m.id === id);
-        if (b) dragOrigin.current = { id, x: b.x + FRAME_PAD, y: b.y + FRAME_PAD, w: TILE_W - FRAME_PAD * 2, h: TILE_H - FRAME_PAD * 2 };
-        latest.current.onDragging(true);
-      },
-      dragMove: (pointerId, _id, tx, ty) => {
-        if (dragOrigin.current) latest.current.carry(pointerId, [dragOrigin.current], tx, ty);
-      },
-      dragEnd: () => latest.current.onDragging(false),
       rename: (id, name) => latest.current.store.rename(id, name),
       setCover: (id, refId) => latest.current.store.setCover(id, refId),
       remove: (id) => latest.current.store.remove(id),

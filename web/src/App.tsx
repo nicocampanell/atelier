@@ -22,7 +22,7 @@ import { useFilePicker } from './add/useFilePicker';
 import { usePaste } from './add/usePaste';
 import { useBackendStatus } from './refs/backend';
 import { countReferences } from './refs/store';
-import { tileFieldItem } from './boards/geometry';
+import { tileCardItem } from './boards/geometry';
 import { useBoardTransitions, useCameraSave } from './boards/useBoardTransitions';
 import { useFolderTransition } from './boards/useFolderTransition';
 import type { Reference } from './types';
@@ -286,7 +286,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showOverview, store, t?.id, focusing, overviewFade, busy, openBoard, add.addFiles],
   );
-  const tileItems = useMemo(() => store.boards.filter((b) => !b.parentId).map((b) => tileFieldItem(b.id, b)), [store.boards]);
+  const tileItems = useMemo(() => store.boards.filter((b) => !b.parentId).map((b) => tileCardItem(b.id, b)), [store.boards]);
   const subBoard = (id: string) => {
     const meta = store.boards.find((b) => b.id === id);
     return meta && { name: meta.name, items: store.itemsOf(id) };

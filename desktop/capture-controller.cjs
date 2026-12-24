@@ -11,6 +11,7 @@ const {makeCaptureStore,validId,describeFailure,deliveryTracker} = require('./ca
 const {selectionStore,webLink,region} = require('./selection.cjs');
 const {localCapture} = require('./local-capture.cjs');
 const {createNotch} = require('./notch-window.cjs');
+const {captureFigma} = require('./figma-capture.cjs');
 
 exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
   const folder = path.join(app.getPath('userData'),'pending-captures');
@@ -25,7 +26,7 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
   const appScreen = () => systemPreferences.getMediaAccessStatus('screen') === 'granted';
   const inflight = deliveryTracker(), replies = new Map();
   let ready = false, picking = false, monitor, selector;
-  let listening = false, quitting = false, reconnect, shortcut = false;
+  let listening = false, quitting = false, reconnect, shortcut = false, figmaPending = false;
   const monitoring = !process.argv.includes('--no-capture-monitor');
   let access = {}, lastFailure, checking = false;
   const statusPath = path.join(app.getPath('userData'),'capture-status.json');
@@ -211,6 +212,18 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
   }
   async function selected(message, host) {
     try {
+      if (message.event === 'figma') {
+        figmaPending = true;
+        try {
+          const png = await captureFigma();
+          await capture(message.rect,{source:'Figma',title:'Figma frame'},png);
+        } catch (failure) {
+          if (failure.code === 'CAPTURE_TOO_LARGE') return error('That frame is over 25 MB. Capture a smaller frame or region.');
+          if (failure.code === 'FIGMA_NO_IMAGE') return error('Select a frame in Figma and try again. Use Capture Region if Figma can’t export it.');
+          error('Turn on the desktop MCP server in Figma’s Dev Mode, then try again. You can also use Capture Region.');
+        } finally { figmaPending = false; }
+        return;
+      }
       const point = message.event === 'point';
       if ((point || message.event === 'region') && host && host === getWindow()?.webContents) {
         const local = await localCapture(getWindow(),message.rect,point);
@@ -224,30 +237,53 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
       error('Could not read this item. Double-tap Option and drag around it instead.');
     }
   }
-  function selectElement() {
-    if (selector || picking || quitting) return;
+  function finishSelector(session) {
+    if (selector !== session) return false;
+    selector = undefined;
+    clearTimeout(session.timer);
+    if (session.host && !session.host.isDestroyed()) session.host.send('atelier:selector-active',false);
+    return true;
+  }
+  function cancelSelector() {
+    if (!selector) return;
+    if (selector.child === monitor) {
+      monitor.stdin.write('cancel\n');
+    } else {
+      const session = selector;
+      session.child.kill();
+      finishSelector(session);
+    }
+  }
+  function selectElement(forceElements = false) {
+    if (selector || picking || figmaPending || quitting) return;
     const testing = process.argv.includes('--no-capture-monitor') && process.argv.includes('--test-cancel-selector');
     // Keep keyboard focus in Atelier. A key NSPanel can leave the window
     // without a first responder after it closes, losing the next Option pair.
     const host = getWindow()?.isFocused() ? getWindow().webContents : undefined;
+    if (listening && monitor) {
+      const session = {child:monitor,host,timer:setTimeout(cancelSelector,120000)};
+      selector = session;
+      if (host) host.send('atelier:selector-active',true);
+      monitor.stdin.write(host ? 'select-keep-focus\n' : forceElements ? 'select-element\n' : 'select\n');
+      return;
+    }
     const args = host ? ['--select','--keep-focus'] : ['--select'];
     const child = spawn(helper,args,{stdio:['ignore','pipe','ignore'],timeout:120000});
-    selector = child;
+    const session = {child,host};
+    selector = session;
     if (host) host.send('atelier:selector-active',true);
     const failed = () => {
-      if (selector !== child || quitting) return;
-      selector = undefined;
+      if (!finishSelector(session) || quitting) return;
       error('Could not open Select element. Use Capture → Capture Region.');
     };
     child.once('error',failed);
     child.once('close',(_code,signal)=>{
-      if (host && !host.isDestroyed() && (!selector || selector === child)) host.send('atelier:selector-active',false);
       if (testing) console.log('Atelier selector cancelled');
-      if (signal === 'SIGTERM' && selector === child) selector = undefined;
+      if (signal === 'SIGTERM') finishSelector(session);
       else failed();
     });
     createInterface({input:child.stdout}).on('line', line=>{
-      if (selector !== child || quitting) return;
+      if (selector !== session || quitting) return;
       let message;
       try { message = JSON.parse(line); } catch { child.kill(); return failed(); }
       if (message.event === 'ready') {
@@ -255,14 +291,11 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
         return;
       }
       // Allow another pair as soon as the panel dismisses, even during helper teardown.
-      selector = undefined;
-      void selected(message,host);
+      if (finishSelector(session)) void selected(message,host);
     });
   }
   ipcMain.on('atelier:cancel-selector', e => {
-    if (!trusted(e) || !selector) return;
-    selector.kill();
-    selector = undefined;
+    if (trusted(e)) cancelSelector();
   });
   ipcMain.on('atelier:select-element', e => {
     if (trusted(e) && getWindow()?.isFocused()) void selectElement();
@@ -270,12 +303,14 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
   function watch() {
     if (!monitoring || quitting || monitor) return;
     clearTimeout(reconnect);
-    const child = spawn(helper,[],{stdio:['ignore','pipe','ignore']});
+    const child = spawn(helper,[],{stdio:['pipe','pipe','ignore']});
     monitor=child;
+    child.stdin.on('error', () => child.kill());
     child.once('close', () => {
       if (monitor !== child) return;
       const wasListening = listening;
       listening = false;
+      if (selector?.child === child) finishSelector(selector);
       monitor = undefined;
       if (quitting) return;
       report();
@@ -292,9 +327,14 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
           listening = true;
           lastFailure = undefined;
           report();
+        } else if (message.event === 'armed') {
+          return;
         } else if (message.event === 'permission') {
           access = message;
           report();
+        } else if (selector?.child === child && ['point','region','figma','cancelled','unavailable'].includes(message.event)) {
+          const session = selector;
+          if (finishSelector(session)) void selected(message,session.host);
         } else if (message.event === 'unavailable') {
           lastFailure = message.reason;
           report();
@@ -327,15 +367,15 @@ exports.setupCapture = async ({trusted,getWindow,ensureWindow}) => {
     app.on('browser-window-focus', (_event, win) => {
       if (win === getWindow()) watch();
     });
-    shortcut = globalShortcut.register('Alt+Shift+E',()=>void selectElement());
+    shortcut = globalShortcut.register('Alt+Shift+E',()=>void selectElement(true));
     globalShortcut.register('Alt+Shift+R',()=>void capture());
     globalShortcut.register('Alt+Shift+S',()=>void once('--resolve'));
   }
-  app.once('will-quit',()=>{quitting=true;clearTimeout(reconnect);monitor?.kill();selector?.kill();notch.stop()});
+  app.once('will-quit',()=>{quitting=true;clearTimeout(reconnect);clearTimeout(selector?.timer);monitor?.kill();if(selector?.child!==monitor)selector?.child.kill();notch.stop()});
   return {
     reset(){ready=false;inflight.clear()},
     menu:{label:'Capture',submenu:[
-      {label:'Select Element',accelerator:'Alt+Shift+E',click:()=>void selectElement()},
+      {label:'Select Element',accelerator:'Alt+Shift+E',click:()=>void selectElement(true)},
       {label:'Capture Selection',accelerator:'Alt+Shift+S',click:()=>void once('--resolve')},
       {label:'Capture Region',accelerator:'Alt+Shift+R',click:()=>void capture()},
       {label:'Capture Clipboard',accelerator:'Cmd+Shift+V',click:()=>void paste()},

@@ -27,34 +27,53 @@ After building the renderer, run `cargo run --locked --features smoke` inside de
 
 This section describes the pilot as built and supersedes the offline, no-auth notes above.
 
-**Run.** Needs the Rust toolchain in `~/.cargo` (rustup stable), Node 22.13+ on `PATH`, `web/.env.local`, `npm install` in `web/` and `desktop/ai/`, and the model already in `~/Library/Caches/Atelier/embeddinggemma-2` (`ensureModel()` in `desktop/ai/ensure.mjs` downloads it; inference never does).
+**Run.** Needs the Rust toolchain in `~/.cargo` (rustup stable), Node 22.13+ on `PATH` (for Vite and the smoke runner only), `web/.env.local`, `npm install` in `web/`, and the model already in `~/Library/Caches/Atelier/embeddinggemma-2` (`ensureModel()` in `desktop/ai/ensure.mjs` downloads it, after `npm install` in `desktop/ai/`; inference never does).
 
 - App (dev): `sh desktop/src-tauri/run.sh`, then sign in with email and password.
 - End-to-end smoke: `sh desktop/src-tauri/run.sh smoke`. Needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the repo's `.env.local`. It creates a throwaway account on that project, uses separate WebKit data stores, and removes the account, media, local index and stores afterwards.
 - Same smoke against a bundled `.app` started with no `PATH`: `sh desktop/src-tauri/run.sh smoke-app`. It builds into `target/smoke`, so it never replaces the release app.
 - Gate only: `cargo run --locked --features smoke` in `desktop/src-tauri` checks that the app boots to the sign-in screen.
 
-**Build the .app.** Once: `cargo install tauri-cli --locked --version '^2'`. Then `sh desktop/src-tauri/build-app.sh`, which writes `desktop/src-tauri/target/release/bundle/macos/Atelier Pilot.app` (Apple silicon, ad-hoc signed). The script:
+**Build the .app.** Once: `cargo install tauri-cli --locked --version '^2'`. Then `sh desktop/src-tauri/build-app.sh`, which writes `desktop/src-tauri/target/release/bundle/macos/Atelier Pilot.app` (Apple silicon, macOS 14+, ad-hoc signed). ONNX Runtime is linked statically, so the app is one binary with nothing beside it. BUNDLE_SIZE The model cache is separate, about 482 MB.
 
-1. `fetch-node.sh` downloads Node 22.24.0 from nodejs.org, checks it against `SHASUMS256.txt` and the pinned SHA-256, and puts it in `binaries/` (gitignored). To upgrade, change the version and hash together.
-2. `stage-worker.sh` copies the worker and only the packages it loads into `bundle-resources/` (gitignored). A dependency change in `desktop/ai` can need a change to that list; `run.sh smoke-app` catches a missing file.
-3. `cargo tauri build --config tauri.bundle.conf.json` adds the Node sidecar and those resources, and sets the `bundled` feature so the app never uses the source tree or a Node from `PATH`. Plain `cargo` builds keep the dev paths.
+**How it fits.** Supabase (`desktop_library` plus the private `atelier-assets` bucket) is permanent storage; WebKit storage is the offline cache. The renderer calls one command, `local_inference`, validated in Rust. It runs the worker, which is this same executable started with `--inference-worker` before Tauri, under `sandbox-exec` with all network access denied and only `HOME` and `TMPDIR` in its environment. The vector index is per account under the app data directory, and signing out deletes that account's directory (`op: clear`). A session that expires or is revoked without a sign-out keeps the index.
 
-About 182 MB installed (Node 107 MB, worker 65 MB, app 10 MB). The model cache is separate, about 482 MB.
+### Inference protocol
 
-**How it fits.** Supabase (`desktop_library` plus the private `atelier-assets` bucket) is permanent storage; WebKit storage is the offline cache. The renderer calls one command, `local_inference`, validated in Rust. It runs the worker under `sandbox-exec` with all network access denied. The worker loads the model on first use and exits after 60 idle seconds. The vector index is per account under the app data directory, and signing out deletes that account's directory (`op: clear`). A session that expires or is revoked without a sign-out keeps the index.
+`invoke('local_inference', { userId, input })`. The command also speaks the same requests to the worker as JSON lines (`{"result": …}` or `{"error": …}` back).
+
+| `input` | Reply |
+|---|---|
+| `{op:"warm"}` | `{ok:true}` once the worker is up and the text model has run once |
+| `{op:"search", query, kind?}` | `string[]` of reference IDs, best first |
+| `{op:"search", …, literalOnly:true}` | keyword matches only, read by the app process, so it never waits for the worker or a model load |
+| `{op:"search", …, queryId}` | `{queryId, ids}` instead of a bare array. If a search with another `queryId` arrives while this one is still queued: `{queryId, superseded:true}` |
+| `{op:"index", id, kind, text, bytes?, video?}` | `[]` |
+| `{op:"reconcile", ids}` | `[]` |
+| `{op:"clear"}` | `[]` (handled by the app, never sent to the worker) |
+
+`queryId` is at most 64 characters of `[A-Za-z0-9_-]`. Supersession is app-wide: two search boxes that both send IDs supersede each other. Searches without one are never superseded. Unknown fields are rejected.
+
+### The worker
+
+- **Models load per modality.** A text query loads only the text model; the vision and audio encoders load when an image, video or soundtrack first needs embedding. Only process exit reliably returns their memory, so the worker exits after 10 idle seconds with an encoder loaded and 60 with text only.
+- **ONNX Runtime options.** CPU only (the automatic choice is CoreML, which rejects the empty feature tensors). Memory-pattern planning is off. Weight prepacking is off for the media encoders (half the image time and less memory) and on for the text model (about three times faster).
+- **Search** is a dot product over every stored vector, held contiguously and reloaded only after a write, fused with keyword matches by reciprocal rank. The last 32 query embeddings are cached.
+- **Parity.** Vectors are interchangeable with the Electron app's Node pipeline (`index-store.cjs`), and hashes are identical, so an existing index is not embedded again. `cargo test --locked` compares against `tests/fixtures/golden.json`: token IDs, text, image, video and audio vectors, the mel front end and top-10 rankings (skipped where the model is not cached). Regenerate with `node desktop/bench/inference-golden.mjs`. Keep `ort`, `tokenizers` and the image code pinned to what those tests pass.
+- Two differences from Node, both deliberate: an image or video with no text still gets its media vector (Node's empty-text error stopped there), and grayscale-with-alpha images embed (Transformers.js throws). AVIF, HEIC and SVG are not decoded.
 
 **Smoke and hidden windows.** WebKit stops animation frames in a covered window, so the zoom into a board never finishes and a new note goes to the main area with no editor. That caused the `timeout: note editor` flake. Smoke builds turn occlusion detection off (a private WebKit setter, compiled only with the `smoke` feature), do not take focus, and keep the display awake. The test waits for the board toolbar, not a fixed delay.
 
 **Verified in the Tauri window (dev and bundled):** email/password sign-in; session restored after restarting the app; image and note saved to Supabase with original and thumbnail uploaded; image embedded locally; literal and semantic note search; reopen with every Supabase request blocked; media download into a fresh data store; sign-out deleting only that account's index.
 
-**Verified outside the window:** Rust payload and account-ID validation (`cargo test`); the release bundle's own Node and resources indexing an image and a note and searching them with an empty environment and network denied; keyword search when the model is missing; worker exit when idle.
+**Verified outside the window:** Rust payload and account-ID validation and the golden parity tests (`cargo test`); the worker under `sandbox-exec` with the network denied; memory and latency against the Node worker (`bench/README.md`).
 
-**Not verified:** the release `.app` driven through its own UI (the automated run uses the same build plus the `smoke` feature); a Mac other than the build machine; video and audio sampling in WebKit; offline with the network really off, or after the access token has expired; drag, paste, pen and trackpad behavior; idle memory and launch time; typing in the search bar (the smoke test calls the same bridge the bar uses).
+**Not verified:** the release `.app` driven through its own UI (the automated run uses the same build plus the `smoke` feature); a Mac other than the build machine; video and audio sampling in WebKit; offline with the network really off, or after the access token has expired; drag, paste, pen and trackpad behavior; whole-app launch time; typing in the search bar (the smoke test calls the same bridge the bar uses).
 
 **Remaining before distribution.**
 
-- Developer ID signing and notarization. The bundle is ad-hoc signed with the hardened runtime off. Turning it on needs JIT entitlements for the Node sidecar, and every native file under `Resources/worker` (`.node`, `.dylib`) must be signed with the same identity.
+- Developer ID signing and notarization. The bundle is ad-hoc signed with the hardened runtime off. There is no JIT or separate native library left, so turning it on should need no extra entitlements (not tried).
 - `sandbox-exec` is deprecated by Apple. It still works and there is no drop-in supported replacement for denying a child process the network; revisit with an App Sandbox helper (XPC service) during release signing.
 - The app does not download the model. A fresh Mac has keyword search only until the model cache is filled.
-- Apple silicon only; no Intel Node or native modules.
+- Apple silicon only; Intel has not been built.
+- A search that arrives while an image is being embedded waits for it (a few seconds for video). Keyword results do not wait.

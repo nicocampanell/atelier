@@ -66,16 +66,16 @@ if args.contains("--request") {
     send(Output(event: "permission", accessibility: ax, inputMonitoring: input, screenRecording: CGPreflightScreenCaptureAccess())); exit(0)
 }
 if args.contains("--resolve") { send(resolve()); exit(0) }
-// Overlay panels receive input themselves in --select mode. The global monitor
-// remains passive and asks the parent to launch the selector when needed.
+var keepFocus = args.contains("--keep-focus")
 final class CapturePanel: NSPanel {
     var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { !args.contains("--keep-focus") }
+    override var canBecomeKey: Bool { !keepFocus }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
     override func keyDown(with event: NSEvent) { if event.keyCode == 53 { onEscape?() } else { super.keyDown(with:event) } }
 }
 final class SelectionView: NSView {
     var drag: NSRect?
+    var instruction = "Select element · Drag to capture · Esc to cancel"
     var onDown: (() -> Void)?
     var onDrag: (() -> Void)?
     var onUp: (() -> Void)?
@@ -91,7 +91,7 @@ final class SelectionView: NSView {
         NSColor(calibratedWhite: 0, alpha: 0.08).setFill(); bounds.fill()
         NSColor(calibratedRed: 0.30, green: 0.52, blue: 1.0, alpha: 0.95).setStroke()
         let border = NSBezierPath(rect: bounds.insetBy(dx: 3, dy: 3)); border.lineWidth = 3; border.stroke()
-        let label = "Select element · Drag to capture · Esc to cancel" as NSString
+        let label = instruction as NSString
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         let attrs: [NSAttributedString.Key: Any] = [.font:font, .foregroundColor:NSColor.white]
         let size = label.size(withAttributes: attrs)
@@ -107,7 +107,7 @@ final class SelectionView: NSView {
 }
 final class SelectionOverlay {
     private var windows: [(CapturePanel, SelectionView, NSScreen)] = []
-    func arm(interactive: Bool, down: @escaping () -> Void, drag: @escaping () -> Void, up: @escaping () -> Void, cancel: @escaping () -> Void) {
+    func arm(interactive: Bool, figma: Bool, down: @escaping () -> Void, drag: @escaping () -> Void, up: @escaping () -> Void, cancel: @escaping () -> Void) {
         hide()
         for screen in NSScreen.screens {
             let p = CapturePanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -115,6 +115,7 @@ final class SelectionOverlay {
             p.level = .screenSaver; p.sharingType = .none
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             let view = SelectionView(frame:NSRect(origin:.zero,size:screen.frame.size))
+            if figma { view.instruction = "Click a Figma frame · Esc to cancel" }
             view.onDown = down; view.onDrag = drag; view.onUp = up; view.onEscape = cancel
             p.contentView = view
             p.onEscape = cancel
@@ -149,6 +150,7 @@ let standalone = args.contains("--select")
 let preview = args.contains("--preview-test")
 var armed = false
 var origin: CGPoint?
+var figmaPid: pid_t?
 func point() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
 func endSelection(_ location: CGPoint) {
     let start = origin; origin = nil; armed = false; overlay.hide()
@@ -165,14 +167,14 @@ func endSelection(_ location: CGPoint) {
 }
 func cancelSelection() {
     guard armed else { return }
-    armed = false; origin = nil; overlay.hide(); send(Output(event:"cancelled"))
+    armed = false; origin = nil; figmaPid = nil; overlay.hide(); send(Output(event:"cancelled"))
     if standalone { NSApplication.shared.terminate(nil) }
 }
 @discardableResult
-func armSelection(interactive: Bool) -> Bool {
+func armSelection(interactive: Bool, figma: Bool = false) -> Bool {
     guard !isSecureField() else { send(Output(event:"unavailable",reason:"secure_field")); return false }
     armed = true; origin = nil
-    overlay.arm(interactive:interactive,
+    overlay.arm(interactive:interactive, figma:figma,
         down:{ origin = point() },
         drag:{ if let origin { overlay.drawDrag(Rect(origin,point())) } },
         up:{ endSelection(point()) },
@@ -214,7 +216,7 @@ send(Output(event:"permission",accessibility:ax,inputMonitoring:input,screenReco
 guard input || ax else { send(Output(event:"unavailable",reason:"input_monitoring_permission")); exit(1) }
 var optionTap = OptionTap()
 var activeTap: CFMachPort?
-let mask = [CGEventType.flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown].reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+let mask = [CGEventType.flagsChanged, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown].reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
 let callback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout {
         optionTap = OptionTap()
@@ -222,15 +224,45 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
             CGEvent.tapEnable(tap:activeTap,enable:true)
             if !CGEvent.tapIsEnabled(tap:activeTap) {
                 send(Output(event:"unavailable",reason:"event_tap_disabled"))
-                CFRunLoopStop(CFRunLoopGetCurrent())
+                exit(1)
+            }
+        }
+        return Unmanaged.passUnretained(event)
+    }
+    if armed {
+        if type == .keyDown && event.getIntegerValueField(.keyboardEventKeycode) == 53 {
+            DispatchQueue.main.async { cancelSelection() }
+        } else if let pid = figmaPid {
+            switch type {
+            case .leftMouseDown:
+                let modifiers: CGEventFlags = [.maskControl,.maskCommand,.maskShift,.maskAlternate]
+                if event.flags.intersection(modifiers).isEmpty { origin = event.location }
+                else { DispatchQueue.main.async { cancelSelection() } }
+            case .leftMouseUp:
+                let location = event.location
+                if origin != nil {
+                    origin = nil
+                    DispatchQueue.main.async {
+                        guard armed, figmaPid == pid else { return }
+                        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { cancelSelection(); return }
+                        armed = false; figmaPid = nil; overlay.hide()
+                        send(Output(event:"figma",rect:Rect(location,CGPoint(x:location.x + 1,y:location.y + 1))))
+                    }
+                }
+            case .leftMouseDragged:
+                if let origin, hypot(event.location.x - origin.x, event.location.y - origin.y) >= 4 {
+                    DispatchQueue.main.async { cancelSelection() }
+                }
+            case .rightMouseDown, .otherMouseDown:
+                DispatchQueue.main.async { cancelSelection() }
+            default: break
             }
         }
         return Unmanaged.passUnretained(event)
     }
     if type == .tapDisabledByUserInput {
         send(Output(event:"unavailable",reason:"event_tap_disabled"))
-        CFRunLoopStop(CFRunLoopGetCurrent())
-        return Unmanaged.passUnretained(event)
+        exit(1)
     }
     if NSWorkspace.shared.isVoiceOverEnabled {
         optionTap = OptionTap()
@@ -258,4 +290,31 @@ CFRunLoopAddSource(CFRunLoopGetCurrent(),source,.commonModes)
 CGEvent.tapEnable(tap:tap,enable:true)
 guard CGEvent.tapIsEnabled(tap:tap) else { send(Output(event:"unavailable",reason:"event_tap_disabled")); exit(1) }
 send(Output(event:"ready"))
-CFRunLoopRun()
+// The parent owns selector state and can use this already-running AppKit process.
+DispatchQueue.global(qos:.userInteractive).async {
+    while let command = readLine() {
+        DispatchQueue.main.async {
+            if command == "cancel" { cancelSelection(); return }
+            guard !armed, ["select", "select-keep-focus", "select-element"].contains(command) else { return }
+            keepFocus = command == "select-keep-focus"
+            let front = NSWorkspace.shared.frontmostApplication
+            let figma = command == "select" && front?.bundleIdentifier == "com.figma.Desktop"
+            figmaPid = figma ? front?.processIdentifier : nil
+            if armSelection(interactive:!figma, figma:figma) { send(Output(event:"armed")) }
+            else { figmaPid = nil }
+        }
+    }
+}
+let workspace = NSWorkspace.shared.notificationCenter
+let activation = workspace.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { _ in
+    if let pid = figmaPid, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { cancelSelection() }
+}
+// Dispatch AppKit panel input without activating the monitor or moving keyboard focus.
+while true {
+    autoreleasepool {
+        if let event = NSApp.nextEvent(matching:.any,until:.distantFuture,inMode:.default,dequeue:true) {
+            NSApp.sendEvent(event)
+            NSApp.updateWindows()
+        }
+    }
+}

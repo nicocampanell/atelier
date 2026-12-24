@@ -27,3 +27,15 @@ it('keeps video notes searchable after decoder failure and retries the missing m
   await onRetryIndex.mock.calls[0][0]();
   expect(embed).toHaveBeenCalledWith(expect.objectContaining({video:sample}));
 });
+
+it('sends the pilot no half surrogate pairs, which its bridge rejects', async () => {
+  const ref = {...REFERENCES[0], id:'u-emoji', userAdded:true, status:'ready' as const, kind:'note' as const, title:'x'.repeat(8191) + '😀'};
+  const embed = vi.fn().mockResolvedValue([]);
+  vi.stubGlobal('atelierSearch', {embed, onRetryIndex: vi.fn()});
+  vi.spyOn(refsStore,'getSnapshot').mockReturnValue({list:[ref],byId:{[ref.id]:ref}});
+  vi.spyOn(refsStore,'subscribe').mockReturnValue(()=>{});
+  startIndex();
+  await vi.waitFor(()=>expect(embed).toHaveBeenCalledWith(expect.objectContaining({op:'index'})));
+  const sent = embed.mock.calls.find(([input])=>input.op==='index')![0].text;
+  expect(sent).toBe('x'.repeat(8191) + '\uFFFD');
+});

@@ -17,7 +17,9 @@
   let timer;
   let engaged = false;
   let finishing = false;
-  let animation;
+  let animations = [];
+  const easeOut = 'cubic-bezier(.23,1,.32,1)';
+  const stopMotion = () => { animations.forEach(animation => animation.cancel()); animations = []; flight.replaceChildren(); };
   const cancelTimer = () => { clearTimeout(timer); timer = undefined; };
   function interactive(yes) { window.notch.interactive(yes); }
   function close(note = '') {
@@ -28,8 +30,9 @@
     Promise.resolve(window.notch.finish({ id, note })).then(async ok => {
       if (!ok) throw new Error('Persistence failed');
       if (!capture || capture.id !== id) return;
+      stopMotion();
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !capture.reducedMotion) {
-        const exit = card.animate([{opacity:1, transform:'translate(-50%,0) scale(1)'},{opacity:0, transform:'translate(-50%,-8px) scale(.98)'}], {duration:160, easing:'ease-in'});
+        const exit = card.animate([{opacity:1},{opacity:0}], {duration:125,easing:easeOut,fill:'forwards'});
         await exit.finished.catch(() => {});
       }
       if (!capture || capture.id !== id) return;
@@ -67,7 +70,7 @@
   });
   function show(item) {
     cancelTimer();
-    if (animation) animation.cancel();
+    stopMotion();
     capture = item;
     engaged = false;
     finishing = false;
@@ -78,6 +81,8 @@
     title.textContent = item.title || (item.kind === 'text' ? 'Selected text' : 'Capture');
     const hasImage = typeof item.image === 'string' && /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(item.image);
     image.hidden = !hasImage;
+    const size = item.imageSize;
+    image.style.aspectRatio = size?.width > 0 && size.height > 0 ? `${size.width} / ${size.height}` : '';
     if (hasImage) image.src = item.image; else image.removeAttribute('src');
     textPreview.hidden = hasImage;
     textPreview.textContent = item.text || item.title || 'Capture';
@@ -92,17 +97,25 @@
     interactive(false);
     const reduced = item.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const rect = item.rect;
-    if (!reduced && rect && [rect.x,rect.y,rect.width,rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0) {
-      flight.replaceChildren();
-      if (hasImage) { const copy = document.createElement('img'); copy.src = item.image; copy.alt = ''; flight.append(copy); }
-      else { const copy = document.createElement('span'); copy.textContent = item.text || item.title || 'Capture'; flight.append(copy); }
-      const end = preview.getBoundingClientRect();
-      Object.assign(flight.style, {left: rect.x + 'px', top: rect.y + 'px', width: rect.width + 'px', height: rect.height + 'px'});
-      const scale = Math.min(1, end.width / rect.width, end.height / rect.height);
-      animation = flight.animate([{ opacity: .94, transform: 'translate(0,0) scale(1)' }, { opacity: 0, transform: `translate(${end.left + end.width / 2 - (rect.x + rect.width / 2)}px,${end.top + end.height / 2 - (rect.y + rect.height / 2)}px) scale(${scale})` }], {duration: 430, easing: 'cubic-bezier(.22,1,.36,1)'});
-      const currentAnimation = animation;
-      currentAnimation.finished.catch(() => {}).finally(() => { if (animation === currentAnimation) { flight.replaceChildren(); flight.style.opacity = '0'; } });
-      card.animate([{opacity:0, transform:'translate(-50%,-12px) scale(.97)'},{opacity:1, transform:'translate(-50%,0) scale(1)'}], {duration:280, delay:170, easing:'cubic-bezier(.22,1,.36,1)', fill:'backwards'});
+    if (!reduced && hasImage && !item.error && size?.width > 0 && size.height > 0 &&
+        rect && [rect.x,rect.y,rect.width,rect.height].every(Number.isFinite) && rect.width > 0 && rect.height > 0) {
+      const end = image.getBoundingClientRect();
+      const fit = Math.min(end.width / size.width, end.height / size.height);
+      const width = size.width * fit, height = size.height * fit;
+      const x = end.left + end.width / 2, y = end.top + end.height / 2;
+      const scale = item.source === 'Figma' ? .97 : Math.min(rect.width / width, rect.height / height);
+      const copy = document.createElement('img');
+      copy.src = item.image;
+      copy.alt = '';
+      flight.append(copy);
+      Object.assign(flight.style,{left:`${x - width / 2}px`,top:`${y - height / 2}px`,width:`${width}px`,height:`${height}px`});
+      const travel = flight.animate([
+        {opacity:1,transform:`translate(${rect.x + rect.width / 2 - x}px,${rect.y + rect.height / 2 - y}px) scale(${scale})`},
+        {opacity:1,transform:'translate(0,0) scale(1)'}
+      ],{duration:240,easing:easeOut});
+      const reveal = image.animate([{opacity:0},{opacity:1,offset:.94},{opacity:1}],{duration:240,easing:'ease-in'});
+      animations = [travel,reveal];
+      travel.finished.then(() => { copy.remove(); }, () => {});
     }
     scheduleDismiss();
   }

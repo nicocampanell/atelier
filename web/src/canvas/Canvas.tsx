@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
-import { SurfaceField } from 'surface-field';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { REF_DRAG_MIME } from '../types';
 import { refsStore } from '../refs/store';
 import { useFileDrop } from '../add/useFileDrop';
@@ -11,11 +10,12 @@ import { Block, type BlockHandlers } from './Block';
 import { ResultsBar } from './ResultsBar';
 import type { LeavingItem, SearchView } from '../state/searchView';
 import { SelectionMenu } from './SelectionMenu';
-import { useSurfaceBridge } from './surfaceBridge';
+import { FRAME_PAD } from './frame';
 import { isTypingTarget, type CameraApi } from './useCamera';
 import { culled, nextWindow, type Rect } from './cull';
 import { copySelectionText } from './copySelection';
 import { InkLayer } from './InkLayer';
+import { snapMove, snapResize, type Box, type Guide, type MoveLock, type ResizeLock } from './snap';
 import type { Pen } from './ink';
 import type { Tool } from './ToolBar';
 import '../boards/boards.css';
@@ -25,6 +25,11 @@ const DRAG_THRESHOLD = 3;
 const NUDGE = 8;
 const NUDGE_BIG = 32;
 
+function snapBox({ id, refId, x, y, w, h }: BoardItem) {
+  const ref = refsStore.get(refId);
+  return { id, x, y, w, h, pad: ref?.ink || ref?.textStyle ? 0 : FRAME_PAD };
+}
+
 interface Drag {
   pointerId: number;
   sx: number;
@@ -33,7 +38,7 @@ interface Drag {
   ly: number;
   started: boolean;
   ids: string[];
-  origin: { id: string; x: number; y: number; w: number; h: number }[];
+  origin: (Box & { id: string })[];
   tx: number;
   ty: number;
   /** A plain click on one of several selected blocks collapses the selection to it. */
@@ -42,6 +47,13 @@ interface Drag {
   corner?: Corner;
   /** The block was already the only selection when pressed: releasing without a drag opens it. */
   open?: boolean;
+  /** Raw (unsnapped) pointer travel in world px, and the held snap lines. */
+  rx?: number;
+  ry?: number;
+  moveLock?: MoveLock;
+  resizeLock?: ResizeLock | null;
+  /** Boxes of the tiles the gesture may align to, captured at the first move. */
+  targets?: Box[];
 }
 
 type Point = { x: number; y: number };
@@ -69,8 +81,8 @@ interface Props {
   /** Cross-fade of the block layer during the swap. */
   boardFade: 'in' | 'out' | null;
   /** Render the boards overview tiles; null when they are not on screen. */
-  overview: Omit<OverviewProps, 'camera' | 'carry' | 'onDragging'> | null;
-  /** The overview tiles as Surface Field rects (cards; the bridge adds the frame padding). */
+  overview: Omit<OverviewProps, 'camera'> | null;
+  /** The inner card bounds of the overview board tiles, for drop hit testing. */
   tileItems: BoardItem[];
   /** A transition is running: the frame takes no input. */
   busy: boolean;
@@ -100,7 +112,6 @@ interface Props {
   onMoveToBoard(itemIds: string[], boardId: string, from: { x: number; y: number }): void;
 }
 
-const NO_ITEMS: BoardItem[] = [];
 
 const NOOP_HANDLERS: BlockHandlers = {
   onPointerDown() {},
@@ -154,9 +165,6 @@ export function Canvas({
   const { frameRef, worldRef } = camera;
   const [dragging, setDragging] = useState(false);
   const [dropActive, setDropActive] = useState(false);
-  const overviewItems = useMemo(() => [...tileItems, ...main.items], [tileItems, main.items]);
-  const fieldItems = showBoard ? board.items : overview ? overviewItems : NO_ITEMS;
-  const { controller, carry, fieldProps } = useSurfaceBridge(frameRef, camera, fieldItems, dragging);
   const boardActive = (showBoard || !!overview) && !busy;
   const boardActiveRef = useRef(boardActive);
   useLayoutEffect(() => {
@@ -179,6 +187,14 @@ export function Canvas({
     baseBoardRef.current = baseBoard;
   });
   const drag = useRef<Drag | null>(null);
+  /** Alignment guides shown only while a snap is held. */
+  const [guides, setGuides] = useState<{ list: Guide[]; zoom: number } | null>(null);
+  const showGuides = (list: Guide[], zoom: number) =>
+    setGuides((prev) => {
+      if (!list.length) return prev ? null : prev;
+      const same = prev && prev.zoom === zoom && prev.list.length === list.length && prev.list.every((g, n) => g.axis === list[n].axis && g.at === list[n].at && g.from === list[n].from && g.to === list[n].to);
+      return same ? prev : { list, zoom };
+    });
   const [focus, setFocus] = useState<{ id: string; origin: DOMRect; items: BoardItem[] } | null>(null);
   const enterBoardRef = useRef(onEnterBoard);
   const moveToBoardRef = useRef(onMoveToBoard);
@@ -260,8 +276,7 @@ export function Canvas({
       const item = corner && b.items.find((i) => i.id === id);
       if (item) {
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        const { x, y, w, h } = item;
-        drag.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, started: false, ids: [id], origin: [{ id, x, y, w, h }], tx: 0, ty: 0, collapseTo: null, corner };
+        drag.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, started: false, ids: [id], origin: [snapBox(item)], tx: 0, ty: 0, collapseTo: null, corner };
         return;
       }
       const selected = b.selected.has(id);
@@ -289,7 +304,7 @@ export function Canvas({
         ly: e.clientY,
         started: false,
         ids,
-        origin: b.items.filter((i) => set.has(i.id)).map(({ id, x, y, w, h }) => ({ id, x, y, w, h })),
+        origin: b.items.filter((i) => set.has(i.id)).map(snapBox),
         tx: 0,
         ty: 0,
         collapseTo,
@@ -302,6 +317,7 @@ export function Canvas({
       if (!e.buttons) {
         // The release was missed (left the window, lost capture): end the gesture instead of following the cursor.
         drag.current = null;
+        showGuides([], 1);
         if (d.started && !d.corner) {
           setDragging(false);
           setOver(null);
@@ -311,22 +327,35 @@ export function Canvas({
       if (!d.started) {
         if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < DRAG_THRESHOLD) return;
         d.started = true;
+        const ids = new Set(d.ids);
+        d.targets = boardRef.current.items.filter((i) => !ids.has(i.id)).map(snapBox);
         if (!d.corner) setDragging(true);
       }
       const z = camera.get().zoom;
+      const targets = d.targets ?? [];
       if (d.corner) {
         const o = d.origin[0];
-        boardRef.current.resize({ [o.id]: resizeFromCorner(o, d.corner, (e.clientX - d.sx) / z, (e.clientY - d.sy) / z, minResize(o, !!refsStore.get(boardRef.current.items.find((i) => i.id === o.id)?.refId ?? '')?.ink)) });
+        const min = minResize(o, !!refsStore.get(boardRef.current.items.find((i) => i.id === o.id)?.refId ?? '')?.ink);
+        const raw = resizeFromCorner(o, d.corner, (e.clientX - d.sx) / z, (e.clientY - d.sy) / z, min);
+        const s = snapResize(o, d.corner, raw, min, targets, z, d.resizeLock ?? null);
+        d.resizeLock = s.lock;
+        showGuides(s.guides, z);
+        boardRef.current.resize({ [o.id]: s.box });
         return;
       }
-      const dx = (e.clientX - d.lx) / z;
-      const dy = (e.clientY - d.ly) / z;
+      // Track the raw pointer travel; the snapped translation is derived from it, so releasing a snap needs no memory.
+      d.rx = (d.rx ?? 0) + (e.clientX - d.lx) / z;
+      d.ry = (d.ry ?? 0) + (e.clientY - d.ly) / z;
       d.lx = e.clientX;
       d.ly = e.clientY;
-      d.tx += dx;
-      d.ty += dy;
-      boardRef.current.move(d.ids, dx, dy);
-      carry(d.pointerId, d.origin, d.tx, d.ty);
+      const s = snapMove(d.origin, d.rx, d.ry, targets, z, d.moveLock);
+      d.moveLock = s.lock;
+      showGuides(s.guides, z);
+      const dx = s.tx - d.tx;
+      const dy = s.ty - d.ty;
+      d.tx = s.tx;
+      d.ty = s.ty;
+      if (dx || dy) boardRef.current.move(d.ids, dx, dy);
       const p = camera.screenToWorld(e.clientX, e.clientY);
       const under = dropTargets.current
         .filter((i) => i.boardId && !d.ids.includes(i.id) && p.x >= i.x && p.x <= i.x + i.w && p.y >= i.y && p.y <= i.y + i.h)
@@ -337,6 +366,7 @@ export function Canvas({
       const d = drag.current;
       if (!d || d.pointerId !== e.pointerId) return;
       drag.current = null;
+      showGuides([], 1);
       if (d.corner) return;
       if (d.started) {
         setDragging(false);
@@ -504,12 +534,6 @@ export function Canvas({
         fileDrop.handlers.onDrop(e);
       }}
     >
-      <SurfaceField
-        {...fieldProps}
-        controller={controller}
-        interactionRoot={frameRef}
-        style={{ position: 'absolute', inset: 0, color: 'var(--field-color)' }}
-      />
       <div
         ref={worldRef}
         className={search.view?.settling ? 'canvas-world is-settling' : 'canvas-world'}
@@ -517,7 +541,7 @@ export function Canvas({
         onBlur={() => setFocusedId(null)}
       >
         {overview && (
-          <BoardsOverview {...overview} camera={camera} carry={carry} onDragging={setDragging} drop={folder}>
+          <BoardsOverview {...overview} camera={camera} drop={folder}>
             {culled(main.items, win, keep).map((item) => (
               <Block
                 key={item.id}
@@ -575,6 +599,23 @@ export function Canvas({
               })}
           </div>
         )}
+        {guides?.list.map((g) => (
+          <div
+            key={`${g.axis}-${g.at}`}
+            aria-hidden
+            data-snap-guide={g.axis}
+            style={{
+              position: 'absolute',
+              pointerEvents: 'none',
+              zIndex: 2147483000,
+              background: 'color-mix(in srgb, var(--accent) 58%, transparent)',
+              left: g.axis === 'x' ? g.at - 0.5 / guides.zoom : g.from,
+              top: g.axis === 'x' ? g.from : g.at - 0.5 / guides.zoom,
+              width: g.axis === 'x' ? 1 / guides.zoom : g.to - g.from,
+              height: g.axis === 'x' ? g.to - g.from : 1 / guides.zoom,
+            }}
+          />
+        ))}
       </div>
       {boardActive && tool === 'draw' && <InkLayer camera={camera} board={board} pen={pen} />}
       {boardActive && tool === 'hand' && <div className="tool-layer" data-tool="hand" />}

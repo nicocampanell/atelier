@@ -7,7 +7,7 @@ import { LINK_SIZE, ensureOriginal, countReferences, linkImageHeight, refsIntern
 import { NoteEditor } from '../add/NoteEditor';
 import { StatusOverlay } from '../add/StatusOverlay';
 import { InkSvg } from './InkSvg';
-import { FRAME_PAD } from './surfaceBridge';
+import { FRAME_PAD } from './frame';
 import './canvas.css';
 
 export interface BlockHandlers {
@@ -60,7 +60,7 @@ interface ShellProps extends BlockHandlers {
   inert: boolean;
   phase?: 'enter' | 'exit';
   delay?: number;
-  /** World px cleared around the card for Surface Field. Freestanding text uses 0. */
+  /** World px between the outer boundary and the card. Freestanding text uses 0. */
   pad?: number;
   children: ReactNode;
 }
@@ -89,6 +89,7 @@ function Shell({ item, className, label, selected, inert, phase, delay, pad = FR
       onPointerMove={(e) => h.onPointerMove(e, item.id)}
       onPointerUp={(e) => h.onPointerUp(e, item.id)}
       onPointerCancel={(e) => h.onPointerUp(e, item.id)}
+      onLostPointerCapture={(e) => h.onPointerUp(e, item.id)}
       onKeyDown={(e) => h.onKeyDown(e, item.id)}
       onDoubleClick={(e) => h.onDoubleClick(e, item.id)}
     >

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layoutResults, placeBeside } from './searchView';
 import { REFERENCES } from '../data/references';
-import { FRAME_PAD } from '../canvas/surfaceBridge';
+import { FRAME_PAD } from '../canvas/frame';
 import type { BoardItem } from '../types';
 
 const overlaps = (a: BoardItem, b: BoardItem) =>

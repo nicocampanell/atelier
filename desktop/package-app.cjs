@@ -7,7 +7,7 @@ const { packager } = require('@electron/packager');
 async function main() {
   const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'atelier-app-stage-'));
   try {
-    for (const name of ['main.cjs', 'preload.cjs', 'capture.cjs', 'selection.cjs', 'capture-controller.cjs', 'local-capture.cjs', 'notch-window.cjs', 'notch-preload.cjs', 'notch.html', 'notch.css', 'notch.js', 'embed.cjs', 'inference.cjs', 'index-store.cjs']) {
+    for (const name of ['main.cjs', 'preload.cjs', 'capture.cjs', 'selection.cjs', 'capture-controller.cjs', 'local-capture.cjs', 'figma-capture.cjs', 'notch-window.cjs', 'notch-preload.cjs', 'notch.html', 'notch.css', 'notch.js', 'embed.cjs', 'inference.cjs', 'index-store.cjs']) {
       await fs.copyFile(path.join(__dirname, name), path.join(stage, name));
     }
     const native = path.join(__dirname, 'native');

@@ -1,0 +1,221 @@
+{
+ "library": [
+  {
+   "id": "u-note-0",
+   "kind": "note",
+   "text": "Golden retriever puppy playing in the park"
+  },
+  {
+   "id": "u-note-1",
+   "kind": "note",
+   "text": "Grocery list: oat milk, eggs, sourdough bread, spinach"
+  },
+  {
+   "id": "u-note-2",
+   "kind": "note",
+   "text": "Meeting notes: ship the desktop pilot before the end of the quarter"
+  },
+  {
+   "id": "u-note-3",
+   "kind": "note",
+   "text": "Sourdough starter needs feeding every morning"
+  },
+  {
+   "id": "u-note-4",
+   "kind": "note",
+   "text": "Ideas for the living room: walnut shelving and warm lamps"
+  },
+  {
+   "id": "u-note-5",
+   "kind": "note",
+   "text": "Flight to Tokyo departs Friday, hotel near Shibuya"
+  },
+  {
+   "id": "u-note-6",
+   "kind": "note",
+   "text": "Typography study: Swiss grid, Helvetica Neue, generous margins"
+  },
+  {
+   "id": "u-note-7",
+   "kind": "note",
+   "text": "Book to read: The Design of Everyday Things by Don Norman"
+  },
+  {
+   "id": "u-note-8",
+   "kind": "note",
+   "text": "Running plan: three easy runs and one long run on Sunday"
+  },
+  {
+   "id": "u-note-9",
+   "kind": "note",
+   "text": "Rust ownership rules explained with borrowing examples"
+  },
+  {
+   "id": "u-note-10",
+   "kind": "note",
+   "text": "Watercolor techniques for painting skies and clouds"
+  },
+  {
+   "id": "u-note-11",
+   "kind": "note",
+   "text": "Invoice 4411 is overdue, email the accounting team"
+  },
+  {
+   "id": "u-note-12",
+   "kind": "note",
+   "text": "Recipe: tomato basil soup with roasted garlic"
+  },
+  {
+   "id": "u-note-13",
+   "kind": "note",
+   "text": "The mitochondria is the powerhouse of the cell"
+  },
+  {
+   "id": "u-note-14",
+   "kind": "note",
+   "text": "Color palette inspiration from 1970s travel posters"
+  },
+  {
+   "id": "u-note-15",
+   "kind": "note",
+   "text": "Call the dentist about the appointment next week"
+  },
+  {
+   "id": "u-note-16",
+   "kind": "note",
+   "text": "東京の夜 café ☕️ naïve résumé"
+  },
+  {
+   "id": "u-note-17",
+   "kind": "note",
+   "text": "Bicycle maintenance: clean the chain and check brake pads"
+  },
+  {
+   "id": "u-note-18",
+   "kind": "note",
+   "text": "Interview questions for a product designer candidate"
+  },
+  {
+   "id": "u-note-19",
+   "kind": "note",
+   "text": "Plant care: water the monstera once a week, bright indirect light"
+  },
+  {
+   "id": "u-image-0",
+   "kind": "image",
+   "text": "Holiday photo",
+   "file": "beach.jpg"
+  },
+  {
+   "id": "u-image-1",
+   "kind": "image",
+   "text": "Trail",
+   "file": "forest.png"
+  },
+  {
+   "id": "u-image-2",
+   "kind": "image",
+   "text": "Poster reference",
+   "file": "poster.webp"
+  },
+  {
+   "id": "u-image-3",
+   "kind": "image",
+   "text": "City",
+   "file": "night-exif6.jpg"
+  },
+  {
+   "id": "u-image-4",
+   "kind": "image",
+   "text": "Finance slide",
+   "file": "chart-gray.png"
+  },
+  {
+   "id": "u-image-5",
+   "kind": "image",
+   "text": "Furniture",
+   "file": "chair-alpha.png"
+  },
+  {
+   "id": "u-image-6",
+   "kind": "image",
+   "text": "Event banner",
+   "file": "banner-odd.webp"
+  },
+  {
+   "id": "u-image-7",
+   "kind": "image",
+   "text": "Morning",
+   "file": "coffee.png"
+  },
+  {
+   "id": "u-image-8",
+   "kind": "image",
+   "text": "Wide gamut seaside",
+   "file": "beach-p3.jpg"
+  },
+  {
+   "id": "u-image-9",
+   "kind": "image",
+   "text": "Swatches",
+   "file": "palette.png"
+  },
+  {
+   "id": "u-video-0",
+   "kind": "video",
+   "text": "Clip of a ball rolling across grass",
+   "duration": 4,
+   "frames": [
+    {
+     "file": "frame-0.jpg",
+     "timestamp": 0.5
+    },
+    {
+     "file": "frame-1.jpg",
+     "timestamp": 1.5
+    },
+    {
+     "file": "frame-2.jpg",
+     "timestamp": 2.5
+    },
+    {
+     "file": "frame-3.jpg",
+     "timestamp": 3.5
+    }
+   ],
+   "audio": "audio.f32"
+  }
+ ],
+ "queries": [
+  "young dog outdoors",
+  "retriever",
+  "what should I buy at the supermarket",
+  "project deadline",
+  "bread baking",
+  "interior decoration",
+  "trip to Japan",
+  "fonts and layout",
+  "ocean and sand",
+  "trees in the woods",
+  "skyline at night",
+  "bar graph",
+  "wooden seat",
+  "cup of coffee",
+  "art show opening",
+  "red ball moving",
+  "exercise schedule",
+  "programming language memory safety",
+  "how to paint",
+  "unpaid bill",
+  "soup",
+  "biology",
+  "retro posters",
+  "teeth",
+  "bike repair",
+  "hiring",
+  "houseplants",
+  "rainbow colors",
+  "café",
+  "whistling sound"
+ ]
+}

@@ -1,0 +1,215 @@
+{
+ "note": "Node 22.24.0 worker from the bundle built at 6509b57. A game was running; load averages are recorded per run.",
+ "worker": {
+  "measuredAt": "2026-12-22T08:12:16.336Z",
+  "machine": {
+   "cpus": 10,
+   "memoryGB": 16,
+   "darwin": "25.3.0"
+  },
+  "command": [
+   "<bundle>/Contents/MacOS/node",
+   "<bundle>/Contents/Resources/worker/local-inference.cjs"
+  ],
+  "units": {
+   "footprint": "MB",
+   "time": "ms"
+  },
+  "median": {
+   "indexing": {
+    "textOnly": {
+     "now": 1132.7,
+     "peak": 1184.2
+    },
+    "textAndVision": {
+     "now": 1854.4,
+     "peak": 1998.1
+    },
+    "allModalities": {
+     "now": 1865.9,
+     "peak": 2008.6
+    },
+    "textEmbedMs": 55.7,
+    "firstTextMs": 3179,
+    "firstImageMs": 9916,
+    "imageEmbedMs": 10324.6,
+    "videoFourFramesMs": 15113,
+    "audioMs": 471
+   },
+   "searching": {
+    "footprint": {
+     "now": 1168,
+     "peak": 1168
+    },
+    "coldLiteralMs": 65.2,
+    "coldFirstQueryMs": 2908,
+    "warmP50Ms": 42.6,
+    "warmP95Ms": 64.7,
+    "repeatP50Ms": 49.2
+   }
+  },
+  "runs": [
+   {
+    "run": 1,
+    "loadBefore": [
+     8.35,
+     10.92,
+     9.52
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 1132.7,
+      "peak": 1184.2
+     },
+     "textAndVision": {
+      "now": 2002.7,
+      "peak": 2002.7
+     },
+     "allModalities": {
+      "now": 1873.3,
+      "peak": 2019
+     },
+     "textEmbedMs": 55.7,
+     "firstTextMs": 3179,
+     "firstImageMs": 9503,
+     "imageEmbedMs": 10324.6,
+     "videoFourFramesMs": 15113,
+     "audioMs": 452
+    },
+    "searching": {
+     "footprint": {
+      "now": 1168,
+      "peak": 1168
+     },
+     "coldLiteralMs": 99.4,
+     "coldFirstQueryMs": 2908,
+     "warmP50Ms": 49.3,
+     "warmP95Ms": 64.7,
+     "repeatP50Ms": 49.2
+    },
+    "loadAfter": [
+     9.49,
+     10.5,
+     9.74
+    ]
+   },
+   {
+    "run": 2,
+    "loadBefore": [
+     9.49,
+     10.5,
+     9.74
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 999.5,
+      "peak": 1137.9
+     },
+     "textAndVision": {
+      "now": 1854.4,
+      "peak": 1998.1
+     },
+     "allModalities": {
+      "now": 1858.4,
+      "peak": 2008.6
+     },
+     "textEmbedMs": 63.1,
+     "firstTextMs": 3984,
+     "firstImageMs": 10652,
+     "imageEmbedMs": 19970.5,
+     "videoFourFramesMs": 10402,
+     "audioMs": 494
+    },
+    "searching": {
+     "footprint": {
+      "now": 1161.8,
+      "peak": 1161.8
+     },
+     "coldLiteralMs": 65.2,
+     "coldFirstQueryMs": 2378,
+     "warmP50Ms": 28.6,
+     "warmP95Ms": 33.2,
+     "repeatP50Ms": 28.4
+    },
+    "loadAfter": [
+     17.51,
+     21.52,
+     15.67
+    ]
+   },
+   {
+    "run": 3,
+    "loadBefore": [
+     17.51,
+     21.52,
+     15.67
+    ],
+    "indexing": {
+     "textOnly": {
+      "now": 1192,
+      "peak": 1192
+     },
+     "textAndVision": {
+      "now": 1841,
+      "peak": 1990.5
+     },
+     "allModalities": {
+      "now": 1865.9,
+      "peak": 1981.4
+     },
+     "textEmbedMs": 43.4,
+     "firstTextMs": 2511,
+     "firstImageMs": 9916,
+     "imageEmbedMs": 9562.7,
+     "videoFourFramesMs": 17377,
+     "audioMs": 471
+    },
+    "searching": {
+     "footprint": {
+      "now": 1208.2,
+      "peak": 1208.2
+     },
+     "coldLiteralMs": 59.9,
+     "coldFirstQueryMs": 3216,
+     "warmP50Ms": 42.6,
+     "warmP95Ms": 65.5,
+     "repeatP50Ms": 55.9
+    },
+    "loadAfter": [
+     11.11,
+     15.17,
+     14.35
+    ]
+   }
+  ]
+ },
+ "wholeApp": {
+  "measuredAt": "2026-12-22T08:15:54.295Z",
+  "smokeExit": 0,
+  "loadBefore": [
+   6.22,
+   11.07,
+   12.77
+  ],
+  "loadAfter": [
+   7.01,
+   10.4,
+   12.4
+  ],
+  "samples": 441,
+  "units": "MB",
+  "wholeAppPeak": 1578.6,
+  "wholeAppMedianWhileWorkerRuns": 1382.5,
+  "appAndWebKitMedian": 193.3,
+  "wholeAppMedianWithoutWorker": 73.4,
+  "workerPeak": 1398.6,
+  "workerMedian": 1157.1,
+  "roles": [
+   "app",
+   "com.apple.WebKit.WebContent",
+   "com.apple.WebKit.Networking",
+   "com.apple.WebKit.GPU",
+   "worker"
+  ]
+ }
+}

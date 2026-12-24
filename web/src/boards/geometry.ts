@@ -1,7 +1,7 @@
 import type { BoardItem, Camera } from '../types';
 import { BOARD_TILE_H as TILE_H, BOARD_TILE_W as TILE_W, type BoardMeta } from '../state/contracts';
 import { nextTileSlot } from '../state/boards';
-import { FRAME_PAD } from '../canvas/surfaceBridge';
+import { FRAME_PAD } from '../canvas/frame';
 import { fitCamera } from '../canvas/useCamera';
 
 /** Everything here is in world px unless noted. A tile is the outer frame, TILE_W x TILE_H. */
@@ -29,8 +29,8 @@ export const newTileSlot = (boards: readonly BoardMeta[]) => nextTileSlot([...bo
 
 export const tileRect = (b: { x: number; y: number }): Rect => ({ x: b.x, y: b.y, w: TILE_W, h: TILE_H });
 
-/** A tile as Surface Field sees it: the card, so the bridge's frame padding restores the outer frame. */
-export function tileFieldItem(id: string, b: { x: number; y: number }): BoardItem {
+/** The inner card bounds of a board tile, used as its drop target. */
+export function tileCardItem(id: string, b: { x: number; y: number }): BoardItem {
   return { id, refId: '', x: b.x + FRAME_PAD, y: b.y + FRAME_PAD, w: TILE_W - FRAME_PAD * 2, h: TILE_H - FRAME_PAD * 2, z: 0 };
 }
 

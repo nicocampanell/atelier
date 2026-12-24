@@ -19,8 +19,7 @@ exports.createNotch = function createNotch({source,saveNote,errorGraceMs=5000}) 
     const pointer = screen.getCursorScreenPoint();
     const display = rect ? screen.getDisplayMatching(rect) : screen.getDisplayNearestPoint(pointer);
     const {bounds,workArea} = display;
-    const origin = rect || {x:pointer.x-64,y:pointer.y-40,width:128,height:80};
-    const relative = {...origin,x:origin.x-bounds.x,y:origin.y-bounds.y};
+    const relative = rect && {...rect,x:rect.x-bounds.x,y:rect.y-bounds.y};
     panel = new BrowserWindow({
       ...bounds,frame:false,transparent:true,show:false,hasShadow:false,skipTaskbar:true,
       movable:false,resizable:false,fullscreenable:false,enableLargerThanScreen:true,
@@ -47,14 +46,20 @@ exports.createNotch = function createNotch({source,saveNote,errorGraceMs=5000}) 
     win.loadFile(path.join(__dirname,'notch.html')).then(()=>{
       if (win.isDestroyed()) return;
       const top = Math.max(30,workArea.y - bounds.y) + 6;
-      let image;
+      let image, imageSize;
       if (bytes) {
         const original = nativeImage.createFromBuffer(bytes);
-        if (!original.isEmpty()) image = original.resize({width:Math.min(660,original.getSize().width)}).toDataURL();
+        if (!original.isEmpty()) {
+          const {width,height} = original.getSize();
+          const scale = Math.min(1,660 / Math.max(width,height));
+          const thumb = original.resize({width:Math.max(1,Math.round(width * scale))});
+          image = thumb.toDataURL();
+          imageSize = thumb.getSize();
+        }
       }
       win.setBounds(bounds);
       win.showInactive();
-      win.webContents.send('notch:show',{...entry,image,rect:relative,top,reducedMotion:systemPreferences.getAnimationSettings().prefersReducedMotion});
+      win.webContents.send('notch:show',{...entry,image,imageSize,rect:relative,top,reducedMotion:systemPreferences.getAnimationSettings().prefersReducedMotion});
     }).catch(()=>{if(!win.isDestroyed())win.destroy()});
   }
   ipcMain.on('notch:pointer',(e,active)=>{
