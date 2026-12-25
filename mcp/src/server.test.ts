@@ -19,7 +19,7 @@ test("MCP advertises existing tools and returns actual image content for a saved
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    for (const name of ["inspect_reference", "list_projects", "export_board_brief", "export_combined_brief", "search_references", "list_visual_tags", "get_reference", "get_reference_preview"]) assert.ok(names.includes(name));
+    for (const name of ["inspect_reference", "list_projects", "export_board_brief", "export_combined_brief", "search_references", "list_visual_tags", "get_reference", "get_references", "get_reference_preview"]) assert.ok(names.includes(name));
     const result = await client.callTool({ name: "inspect_reference", arguments: { saveId: "s1" } });
     assert.ok(Array.isArray(result.content));
     assert.equal(result.content[1]?.type, "image");

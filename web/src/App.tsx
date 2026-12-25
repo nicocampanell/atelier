@@ -332,6 +332,7 @@ export default function App() {
         </div>
       </header>
       <Canvas
+        boardId={routed}
         board={board}
         main={mainBoard}
         camera={camera}

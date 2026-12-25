@@ -1,7 +1,8 @@
 // Adapted from Pond (MIT) apps/extension/entrypoints/overlay.content/toasts/index.tsx @ deb305e
 import { browser } from "wxt/browser";
 import type { CaptureState } from "../../lib/contracts";
-import { dismiss, type ToastItem } from "./store";
+import { dismiss, type Preview, type ToastItem } from "./store";
+import { Visual } from "./visual";
 
 function copy(s: CaptureState): { title: string; detail: string | null } {
   const where = (name: string | null) => (name ? ` in ${name}` : "");
@@ -20,13 +21,15 @@ function send(message: unknown) {
   void browser.runtime.sendMessage(message).catch(() => {});
 }
 
-export function Toasts({ toasts }: { toasts: ToastItem[] }) {
+export function Toasts({ toasts, previews }: { toasts: ToastItem[]; previews: Record<string, Preview> }) {
   return (
     <div className="toasts" role="region" aria-label="Atelier">
-      {toasts.map(({ state }) => {
+      {toasts.map(({ state, leaving }) => {
+        const preview = previews[state.captureId];
         const { title, detail } = copy(state);
         return (
-          <div key={state.captureId} className="toast" data-state={state.state} role={state.state === "failed" ? "alert" : "status"}>
+          <div key={state.captureId} className="toast" data-state={state.state} data-leaving={leaving || undefined} data-visual={preview ? "" : undefined} role={state.state === "failed" ? "alert" : "status"}>
+            {preview && <Visual preview={preview} />}
             <div className="dot" aria-hidden />
             <div className="text">
               <div className="title">{title}</div>

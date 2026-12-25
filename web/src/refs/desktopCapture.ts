@@ -39,7 +39,7 @@ export async function saveDesktopCapture(capture: DesktopCapture): Promise<Refer
   const src = URL.createObjectURL(original);
   const thumbSrc = URL.createObjectURL(processed.thumb);
   const ref: Reference = {
-    id, kind: 'image', title, source, url, tags: ['added'],
+    id, kind: 'image', title, source, url, body: capture.text?.slice(0, 100_000), tags: ['added'],
     color: processed.color, ...size, src, thumbSrc, status: 'ready', sync: 'local', userAdded: true,
   };
   if (!await refsInternal.addCapture(ref, original, processed.thumb)) {

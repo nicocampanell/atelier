@@ -8,8 +8,14 @@ use crate::{inference::{Kind, Video}, model::{js_space, Encoder, Input, DIMENSIO
 
 /// Part of every vector's hash. Changing it re-embeds the whole library.
 const VERSION: &str = "eg2-daa72c51-q4-768-v1";
-const CUTOFF: f32 = 0.2;
-const PER_CHANNEL: usize = 30;
+/// Meaning matches stay if their excess over the minimum is within this much of the best one's.
+const MARGIN: f32 = 0.04;
+/// The mean embedding of queries about nothing in particular (desktop/bench/search-background.mjs).
+/// A vector's dot with it is what it scores whatever is asked. Short notes, links and file names score
+/// high on everything, so a match is measured from there, not from zero.
+const BACKGROUND: &[u8] = include_bytes!("background.f32");
+/// How far above that a vector must be to match.
+const MINIMUM: f32 = 0.06;
 const CACHED_QUERIES: usize = 32;
 
 fn err(e: rusqlite::Error) -> String {
@@ -61,21 +67,6 @@ fn id_order(id: &str) -> (Vec<(u8, u8)>, Vec<bool>) {
     (primary, id.bytes().map(|b| b.is_ascii_uppercase()).collect())
 }
 
-/// Reciprocal rank fusion, k = 60.
-fn fuse(lists: &[Vec<String>]) -> Vec<String> {
-    let mut scores: HashMap<&str, f64> = HashMap::new();
-    for list in lists {
-        let mut seen = HashSet::new();
-        for (rank, id) in list.iter().filter(|id| seen.insert(id.as_str())).enumerate() {
-            *scores.entry(id).or_default() += 1.0 / (61 + rank) as f64;
-        }
-    }
-    let mut ids: Vec<&str> = scores.keys().copied().collect();
-    ids.sort_by_cached_key(|id| id_order(id));
-    ids.sort_by(|a, b| scores[b].total_cmp(&scores[a]));
-    ids.into_iter().map(String::from).collect()
-}
-
 /// Keyword matches only. Never touches the model.
 fn literal(db: &Connection, query: &str, kind: Option<&str>) -> Res<Vec<String>> {
     static WORD: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[\p{L}\p{N}]+").expect("pattern"));
@@ -103,6 +94,8 @@ struct Matrix {
     /// id, kind, channel
     rows: Vec<(String, String, usize)>,
     values: Vec<f32>,
+    /// One per row: its dot with the background vector.
+    baseline: Vec<f32>,
 }
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -120,6 +113,7 @@ pub struct Index {
     matrix: Option<Matrix>,
     /// Recent query embeddings, newest first. Typing and deleting repeats them.
     queries: VecDeque<(String, Vec<f32>)>,
+    background: Vec<f32>,
 }
 
 impl Index {
@@ -131,7 +125,8 @@ impl Index {
             CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(id UNINDEXED,body);
             CREATE TABLE IF NOT EXISTS vectors(id TEXT REFERENCES refs(id) ON DELETE CASCADE,
               channel TEXT,hash TEXT,data BLOB,PRIMARY KEY(id,channel));").map_err(err)?;
-        Ok(Self { db, matrix: None, queries: VecDeque::new() })
+        let background = BACKGROUND.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        Ok(Self { db, matrix: None, queries: VecDeque::new(), background })
     }
 
     fn drop_vector(&self, id: &str, channel: &str) -> Res<()> {
@@ -210,7 +205,7 @@ impl Index {
         if self.matrix.is_some() {
             return Ok(());
         }
-        let mut matrix = Matrix { rows: Vec::new(), values: Vec::new() };
+        let mut matrix = Matrix { rows: Vec::new(), values: Vec::new(), baseline: Vec::new() };
         let mut statement = self.db.prepare("SELECT id,channel,data,kind FROM vectors JOIN refs USING(id)").map_err(err)?;
         let mut rows = statement.query([]).map_err(err)?;
         while let Some(row) = rows.next().map_err(err)? {
@@ -227,6 +222,7 @@ impl Index {
             matrix.values.extend(data.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
             matrix.rows.push((row.get(0).map_err(err)?, row.get(3).map_err(err)?, channel));
         }
+        matrix.baseline = matrix.values.chunks_exact(DIMENSIONS).map(|v| dot(&self.background, v)).collect();
         self.matrix = Some(matrix);
         Ok(())
     }
@@ -260,22 +256,26 @@ impl Index {
         // Without a model, keyword results are still useful.
         let Ok(q) = self.embed_query(model, query) else { return Ok(literal) };
         let Some(matrix) = &self.matrix else { return Ok(literal) };
-        let mut channels: [Vec<(f32, &str)>; 3] = Default::default();
-        for ((id, row_kind, channel), vector) in matrix.rows.iter().zip(matrix.values.chunks_exact(DIMENSIONS)) {
+        // Each reference counts once, by how far its best vector clears the minimum.
+        let mut best: HashMap<&str, f32> = HashMap::new();
+        for (((id, row_kind, _), vector), baseline) in matrix.rows.iter().zip(matrix.values.chunks_exact(DIMENSIONS)).zip(&matrix.baseline) {
             if kind.is_some_and(|k| k != row_kind) {
                 continue;
             }
-            let score = dot(&q, vector);
-            if score >= CUTOFF {
-                channels[*channel].push((score, id));
+            let excess = dot(&q, vector) - baseline - MINIMUM;
+            if excess >= 0.0 {
+                let held = best.entry(id).or_insert(excess);
+                *held = held.max(excess);
             }
         }
-        let mut lists = vec![literal];
-        for mut rows in channels {
-            rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-            lists.push(rows.into_iter().take(PER_CHANNEL).map(|(_, id)| id.to_owned()).collect());
-        }
-        Ok(fuse(&lists))
+        let floor = best.values().copied().fold(0.0, f32::max) - MARGIN;
+        let mut meaning: Vec<(&str, f32)> = best.into_iter().filter(|&(_, excess)| excess >= floor).collect();
+        meaning.sort_by_cached_key(|&(id, _)| id_order(id));
+        meaning.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut ids = literal;
+        let new: Vec<String> = meaning.into_iter().filter(|(id, _)| !ids.iter().any(|k| k == id)).map(|(id, _)| id.to_owned()).collect();
+        ids.extend(new);
+        Ok(ids)
     }
 
     /// Keyword search on the worker's own connection.
@@ -306,10 +306,57 @@ mod tests {
     fn open() -> Index { Index::open(Path::new(":memory:")).unwrap() }
     fn by_content() -> Fake { Fake(Vec::new(), |i| match i { Input::Image(_) | Input::Query("forest") | Input::Document("forest") => 0, _ => 1 }) }
 
+    /// The query is axis 0 and the background is axis 1. Content starting "c h" gets a vector with
+    /// cosine c to the query and h to the background.
+    struct Cosines;
+    impl Encoder for Cosines {
+        fn encode(&mut self, input: Input) -> Res<Vec<f32>> {
+            let content = match input { Input::Document(text) => text, Input::Image(bytes) => std::str::from_utf8(bytes).unwrap(), _ => "1 0" };
+            let mut numbers = content.split(' ').map(|n| n.parse::<f32>());
+            let (c, h) = (numbers.next().unwrap().unwrap(), numbers.next().unwrap().unwrap());
+            let mut v = vec![0.0; DIMENSIONS];
+            (v[0], v[1], v[2]) = (c, h, (1.0 - c * c - h * h).sqrt());
+            Ok(v)
+        }
+    }
+    /// Indexes (id, kind, text, image) items and searches them.
+    fn ranked(items: &[(&str, Kind, &str, &str)], query: &str) -> Vec<String> {
+        let mut index = open();
+        index.background = vec![0.0; DIMENSIONS];
+        index.background[1] = 1.0;
+        for (id, kind, text, image) in items {
+            let bytes = (!image.is_empty()).then_some(image.as_bytes());
+            index.index(&mut Cosines, id, kind, text, bytes, None).unwrap();
+        }
+        index.search(&mut Cosines, query, None).unwrap()
+    }
+
     #[test]
-    fn fuses_channels_once_with_a_stable_tie_break() {
-        let list = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(fuse(&[list(&["b", "b", "a"]), list(&["a", "b"])]), list(&["a", "b"]));
+    fn a_match_is_measured_from_the_vectors_own_baseline() {
+        // The hub has the higher cosine, but scores that high on anything.
+        let items = [("u-hub", Kind::Note, "0.60 0.57", ""), ("u-flat", Kind::Note, "0.05 0", "")];
+        assert!(ranked(&items, "anything").is_empty());
+        let items = [("u-hub", Kind::Link, "0.60 0.57", ""), ("u-quiet", Kind::Image, "", "0.20 0")];
+        assert_eq!(ranked(&items, "anything"), ["u-quiet"]);
+    }
+
+    #[test]
+    fn keeps_matches_within_the_margin_of_the_best() {
+        // Above baseline by: a 0.21, b 0.24 (its media, not its weaker text), c 0.19, d 0.21.
+        let items = [("u-d", Kind::Note, "0.27 0", ""), ("u-a", Kind::Note, "0.27 0", ""), ("u-b", Kind::Image, "0.10 0", "0.30 0"),
+            ("u-c", Kind::Note, "0.25 0", "")];
+        assert_eq!(ranked(&items, "anything"), ["u-b", "u-a", "u-d"]);
+    }
+
+    #[test]
+    fn keyword_matches_come_first_and_are_not_repeated() {
+        let items = [("u-far", Kind::Note, "0 0 apple", ""), ("u-near", Kind::Note, "0.40 0", ""), ("u-both", Kind::Note, "0.39 0 apple pie", "")];
+        assert_eq!(ranked(&items, "apple"), ["u-far", "u-both", "u-near"]);
+    }
+
+    #[test]
+    fn the_shipped_background_is_one_vector() {
+        assert_eq!(open().background.len(), DIMENSIONS);
     }
 
     #[test]

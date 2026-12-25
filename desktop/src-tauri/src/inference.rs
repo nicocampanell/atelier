@@ -81,7 +81,7 @@ pub fn valid(request: &Request) -> bool {
 }
 
 /// Exactly a hyphenated UUID. It names a directory, so nothing else may pass.
-fn valid_account(id: &str) -> bool {
+pub fn valid_account(id: &str) -> bool {
     id.len() == 36 && id.chars().enumerate().all(|(i, c)| {
         if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }
     })
@@ -179,6 +179,8 @@ pub async fn local_inference(app: tauri::AppHandle, window: tauri::WebviewWindow
     let user = user_id.to_ascii_lowercase();
     let dir = app.path().app_data_dir().map_err(|_| "Local storage unavailable")?.join("search").join(&user);
     if matches!(input, Request::Clear {}) {
+        // Clearing is the sign-out step, so captures stop being made for this account.
+        crate::capture::unbind(&app);
         return tauri::async_runtime::spawn_blocking(move || clear(&dir).map(|_| json!([])))
             .await.map_err(|_| "Local storage unavailable".to_string())?;
     }

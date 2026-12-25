@@ -16,10 +16,12 @@
   animation: layer-fade-in 160ms linear both;
   pointer-events: none;
 }
-.board-layer[data-fade='in'] {
+.board-layer[data-fade='in'],
+.contact-layer[data-fade='in'] {
   animation: layer-fade-in 160ms linear both;
 }
-.board-layer[data-fade='out'] {
+.board-layer[data-fade='out'],
+.contact-layer[data-fade='out'] {
   animation: layer-fade-out 160ms linear forwards;
   pointer-events: none;
 }

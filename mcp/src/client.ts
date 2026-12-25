@@ -1,6 +1,7 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { downloadVideo, inspectImage } from "./media.js";
 import { sampleVideo } from "./video.js";
+import { parseSnapshot } from "./library.js";
 
 export type ApiOk<T> = { ok: true; data: T };
 export type ApiErr = { ok: false; error: { code: string; message: string } };
@@ -221,6 +222,21 @@ export class AtelierClient {
       }
     }
     return out;
+  }
+
+  /** The desktop app's library, read directly from Supabase under the same account. */
+  async getLibrary() {
+    const session = await this.ensureSession();
+    const { data, error } = await this.supabase.from("desktop_library").select("snapshot").eq("user_id", session.user.id).maybeSingle();
+    if (error) throw new Error(`Can't read the desktop library: ${error.message}`);
+    return parseSnapshot(data?.snapshot ?? {});
+  }
+
+  async getLibraryThumbnail(id: string): Promise<{ mimeType: string; data: string } | null> {
+    const session = await this.ensureSession();
+    const { data } = await this.supabase.storage.from("atelier-assets").download(`${session.user.id}/desktop/${id}/thumb`);
+    if (!data || !data.type.startsWith("image/")) return null;
+    return { mimeType: data.type, data: Buffer.from(await data.arrayBuffer()).toString("base64") };
   }
 
   search(q: string, kinds?: string[]) {

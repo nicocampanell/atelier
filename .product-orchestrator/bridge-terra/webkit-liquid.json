@@ -1,0 +1,400 @@
+{
+  "results": [
+    {
+      "name": "liquid-z1-light three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z1-light gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 188,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 506,
+          "w": 188,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light native liquid 36",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"468\" height=\"252\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"188\" height=\"168\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"24\"></rect><rect x=\"0\" y=\"0\" width=\"188\" height=\"168\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(196px, 0px);\" rx=\"24\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light native liquid 18",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"450\" height=\"252\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"188\" height=\"168\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"24\"></rect><rect x=\"0\" y=\"0\" width=\"188\" height=\"168\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(178px, 0px);\" rx=\"24\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z1-light no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "liquid-z1-light three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z1-light joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "liquid-z0.5-light three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z0.5-light gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 513,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 498,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light native liquid 36",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"454\" height=\"238\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"174\" height=\"154\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"12\"></rect><rect x=\"0\" y=\"0\" width=\"174\" height=\"154\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(196px, 0px);\" rx=\"12\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light native liquid 18",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"436\" height=\"238\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"174\" height=\"154\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"12\"></rect><rect x=\"0\" y=\"0\" width=\"174\" height=\"154\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(178px, 0px);\" rx=\"12\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z0.5-light no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "liquid-z0.5-light three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z0.5-light joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "liquid-z2-dark three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z2-dark gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark native liquid 36",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"496\" height=\"280\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"216\" height=\"196\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"48\"></rect><rect x=\"0\" y=\"0\" width=\"216\" height=\"196\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(196px, 0px);\" rx=\"48\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark native liquid 18",
+      "ok": true,
+      "detail": [
+        {
+          "svg": true,
+          "rects": 2,
+          "html": "<svg aria-hidden=\"true\" focusable=\"false\" data-gooey-svg=\"\" style=\"position: absolute; inset: 0px; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: -1; will-change: filter, transform;\"><defs><filter id=\"gooey-_r_1_\" filterUnits=\"userSpaceOnUse\" x=\"-42\" y=\"-42\" width=\"472\" height=\"280\" color-interpolation-filters=\"sRGB\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"6\" result=\"blur\"></feGaussianBlur><feColorMatrix in=\"blur\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7\" result=\"goo\"></feColorMatrix><feComposite in=\"SourceGraphic\" in2=\"goo\" operator=\"atop\" result=\"shape\"></feComposite></filter></defs><g id=\"gooey-_r_1_-sil\" filter=\"url(#gooey-_r_1_)\" style=\"fill: var(--text);\"><rect x=\"0\" y=\"0\" width=\"216\" height=\"196\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(0px, 0px);\" rx=\"48\"></rect><rect x=\"0\" y=\"0\" width=\"216\" height=\"196\" style=\"will-change: transform; transform-box: fill-box; transform-origin: center center; transform: translate(172px, 0px);\" rx=\"48\"></rect></g></svg><svg aria-hidden=\"true\" focusable=\"false\" data-gooey-overlay=\"\" style=\"position: absolute; in"
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "liquid-z2-dark no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "liquid-z2-dark three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "liquid-z2-dark joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "detach splits pair",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "Escape restores joined outline",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "name": "folder suppresses merge",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "failures": []
+}

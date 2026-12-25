@@ -1,3 +1,4 @@
+mod capture;
 #[cfg(test)]
 mod golden;
 mod index;
@@ -16,19 +17,30 @@ fn main() {
         let ok = args.next().is_some_and(|file| worker::run(file.as_ref()).is_ok());
         std::process::exit(if ok { 0 } else { 1 });
     }
+    // So is the capture helper, which keeps macOS permissions on the app itself.
+    if std::env::args().nth(1).is_some_and(|arg| arg == capture::HELPER_FLAG) {
+        std::process::exit(capture::helper(&std::env::args().skip(2).collect::<Vec<_>>()));
+    }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![inference::local_inference])
+        .invoke_handler(tauri::generate_handler![inference::local_inference, capture::get_pending_capture, capture::finish_capture])
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Atelier Pilot — Cloud library")
                 .inner_size(1440., 960.)
                 .min_inner_size(720., 500.)
                 .disable_drag_drop_handler()
+                // A reload (sign-out, account change) forgets the account until the renderer polls again.
+                .on_page_load(|window, payload| {
+                    if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) { capture::unbind(&window); }
+                })
+                // Captures arrive while another app covers this window, and must still be saved.
+                .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))
                 .on_new_window(|_, _| NewWindowResponse::Deny);
             #[cfg(feature = "smoke")]
             let builder = smoke(builder);
             let _window = builder.build()?;
+            capture::setup(app)?;
             #[cfg(feature = "smoke")]
             {
                 // No Dock icon and no focus stealing: the Mac stays usable while the smoke runs.

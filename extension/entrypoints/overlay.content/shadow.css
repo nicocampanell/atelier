@@ -3,9 +3,10 @@
 .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
 .layer[data-hidden="true"] { visibility: hidden; }
 
-.toasts { position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100vw - 32px)); pointer-events: none; }
+.toasts { position: fixed; top: 16px; left: 0; right: 0; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(340px, calc(100vw - 32px)); pointer-events: none; }
 .toast {
-  pointer-events: auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 12px 12px 14px;
+  pointer-events: auto; display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 12px 12px 14px;
+  animation: toast-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
   /* Fallback first: readable on any page when backdrop-filter is unavailable. */
   background: rgba(24, 24, 28, 0.92);
@@ -24,7 +25,25 @@
 .toast[data-state="ready"] .dot, .toast[data-state="duplicate"] .dot { background: #81c995; }
 .toast[data-state="failed"] .dot, .toast[data-state="signed-out"] .dot { background: #f28b82; }
 @keyframes pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+
+/* Opacity only when there is a thumbnail: its flight is measured against the pill's resting place. */
+@keyframes toast-in { from { opacity: 0; } }
+.toast:not([data-visual]) { animation-name: toast-drop; }
+@keyframes toast-drop { from { opacity: 0; transform: translateY(-10px); } }
+.toast[data-leaving] { pointer-events: none; opacity: 0; transform: translateY(-10px) scale(0.97); transition: opacity 0.2s ease-in, transform 0.2s ease-in; animation: none; }
+.visual { flex: none; position: relative; z-index: 1; border-radius: 6px; overflow: hidden; transform-origin: 0 0; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); background: rgba(255, 255, 255, 0.1); }
+.visual canvas { display: block; width: 100%; height: 100%; }
+.visual p { margin: 0; padding: 5px 6px; font-size: 7px; line-height: 1.35; color: #222; text-shadow: none; background: #fff; height: 100%; overflow: hidden; overflow-wrap: anywhere; }
+.toast[data-state="failed"] .visual { box-shadow: 0 0 0 2px #f28b82; }
+.toast[data-state="failed"] { animation: toast-shake 0.32s ease-in-out; }
+.toast[data-state="failed"][data-leaving] { animation: none; }
+@keyframes toast-shake { 25% { transform: translateX(-5px); } 55% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none !important; }
+  .toast, .toast:not([data-visual]), .toast[data-state="failed"] { animation: toast-in 0.2s ease both; }
+  .toast[data-leaving] { animation: none; transform: none; transition: opacity 0.2s ease; }
+}
 .text { flex: 1; min-width: 0; }
 .title { font-weight: 600; }
 .detail { opacity: 0.85; overflow-wrap: anywhere; }

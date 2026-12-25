@@ -4,10 +4,11 @@ import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import type { CaptureStateMessage } from "../../lib/contracts";
-import type { OverlayCommand, RegionResult } from "../../utils/messages";
+import type { OverlayCommand, PreviewMessage, RegionResult } from "../../utils/messages";
 import { Region, type RegionRect } from "./Region";
 import { Toasts } from "./Toasts";
 import { getState, setHidden, setRegion, showState, subscribe } from "./store";
+import { receivePreview } from "./visual";
 
 function Layer() {
   const state = useSyncExternalStore(subscribe, getState);
@@ -17,8 +18,8 @@ function Layer() {
   };
   return (
     <div className="layer" data-hidden={state.hidden || undefined}>
-      {state.region && <Region onFinish={finish} />}
-      <Toasts toasts={state.toasts} />
+      {state.region !== false && <Region onFinish={finish} hint={state.region} />}
+      <Toasts toasts={state.toasts} previews={state.previews} />
     </div>
   );
 }
@@ -31,13 +32,17 @@ export default defineContentScript({
   cssInjectionMode: "manual",
   async main(ctx) {
     const onMessage = (raw: unknown) => {
-      const m = raw as CaptureStateMessage | OverlayCommand;
+      const m = raw as CaptureStateMessage | OverlayCommand | PreviewMessage;
+      if (m?.type === "atelier.preview") {
+        receivePreview(m);
+        return Promise.resolve(true);
+      }
       if (m?.type === "atelier.capture-state") {
         showState(m.update);
         return Promise.resolve(true);
       }
       if (m?.type === "atelier.overlay") {
-        if (m.view === "region") setRegion(true);
+        if (m.view === "region") setRegion(m.hint ?? "Drag to select an area. Esc to cancel.");
         if (m.view === "clear") setHidden(true);
         return Promise.resolve(true);
       }

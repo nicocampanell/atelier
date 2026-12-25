@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { REF_DRAG_MIME } from '../types';
 import { refsStore } from '../refs/store';
 import { useFileDrop } from '../add/useFileDrop';
-import { idsInRect, minResize, resizeFromCorner, type Board, type Corner } from '../state/board';
+import { idsInRect, minResize, resizeFromCorner, type Board, type Corner, type ItemPatch } from '../state/board';
 import { FocusView } from './FocusView';
 import type { BoardItem } from '../types';
 import { BoardsOverview, type OverviewProps } from '../boards/BoardsOverview';
@@ -10,12 +10,17 @@ import { Block, type BlockHandlers } from './Block';
 import { ResultsBar } from './ResultsBar';
 import type { LeavingItem, SearchView } from '../state/searchView';
 import { SelectionMenu } from './SelectionMenu';
-import { FRAME_PAD } from './frame';
 import { isTypingTarget, type CameraApi } from './useCamera';
 import { culled, nextWindow, type Rect } from './cull';
 import { copySelectionText } from './copySelection';
 import { InkLayer } from './InkLayer';
-import { snapMove, snapResize, type Box, type Guide, type MoveLock, type ResizeLock } from './snap';
+import { DOCK_GAP, dragDock, settleDock, type DockHit, type TileBox } from './geometry';
+import { connectedGroups, pressSelection } from './outline';
+import { TEXT_PAD_Y, measureText, resizeText, textFontSize } from './textBox';
+import { CanvasContact } from './CanvasContact';
+import { SETTLE_MS, prepareGlide, settleEasing } from './settle';
+import { CanvasSelectionFrame } from './CanvasSelectionFrame';
+import { groupMinScale, prepareSelectionResize } from './resizeSelection';
 import type { Pen } from './ink';
 import type { Tool } from './ToolBar';
 import '../boards/boards.css';
@@ -25,9 +30,56 @@ const DRAG_THRESHOLD = 3;
 const NUDGE = 8;
 const NUDGE_BIG = 32;
 
-function snapBox({ id, refId, x, y, w, h }: BoardItem) {
+/** World px: the smallest side docking may shrink a card to. */
+const DOCK_MIN_SIDE = 40;
+const SETTLE_LAG_MS = 30;
+function tileBox({ id, refId, x, y, w, h, boardId }: BoardItem): TileBox {
   const ref = refsStore.get(refId);
-  return { id, x, y, w, h, pad: ref?.ink || ref?.textStyle ? 0 : FRAME_PAD };
+  return { id, x, y, w, h, folder: !!boardId, kind: ref?.ink ? 'ink' : ref?.textStyle ? 'text' : 'card' };
+}
+
+type Texts = Map<string, { body: string; fontSize: number }>;
+
+/** Body and font of each text item, read once at gesture start: a legacy font follows the width until written. */
+function textsOf(items: BoardItem[], ids: ReadonlySet<string>): Texts {
+  return new Map(items.flatMap((item) => {
+    const ref = ids.has(item.id) ? refsStore.get(item.refId) : undefined;
+    return ref?.textStyle ? [[item.id, { body: ref.body ?? '', fontSize: textFontSize(item, ref) }] as const] : [];
+  }));
+}
+
+const textHeightIn = (texts: Texts) => (id: string, w: number) => {
+  const { body, fontSize } = texts.get(id)!;
+  return measureText(body, fontSize, w).h;
+};
+
+/** A text docked above or below a tile that reads as a caption (one or two lines) is centred, once. */
+function centerCaption(sizes: Record<string, ItemPatch>, items: BoardItem[], texts: Texts, target: TileBox, movingId: string) {
+  const box = sizes[movingId];
+  const text = texts.get(movingId);
+  if (!text || !box || items.find((i) => i.id === movingId)?.textAlign) return sizes;
+  const stacked = Math.abs(box.y! - (target.y + target.h + DOCK_GAP)) < 0.5 || Math.abs(box.y! + box.h! + DOCK_GAP - target.y) < 0.5;
+  const lines = Math.round((box.h! - TEXT_PAD_Y * 2) / (text.fontSize * 1.2));
+  return stacked && lines <= 2 ? { ...sizes, [movingId]: { ...box, textAlign: 'center' as const } } : sizes;
+}
+
+/** Text keeps its font through any change of width. */
+const keepFonts = (sizes: Record<string, ItemPatch>, texts: Texts) =>
+  Object.fromEntries(Object.entries(sizes).map(([id, box]) => [id, texts.has(id) ? { ...box, fontSize: texts.get(id)!.fontSize } : box]));
+
+/** What a corner drag of (dx, dy) world px does to these tiles. */
+function resizer(items: BoardItem[], members: TileBox[], corner: Corner): (dx: number, dy: number) => Record<string, ItemPatch> {
+  const texts = textsOf(items, new Set(members.map((m) => m.id)));
+  if (members.length === 1) {
+    const [o] = members;
+    const text = texts.get(o.id);
+    if (text) return (dx) => keepFonts({ [o.id]: resizeText(o, corner, dx, text.body, text.fontSize) }, texts);
+    const min = minResize(o, o.kind === 'ink');
+    return (dx, dy) => ({ [o.id]: resizeFromCorner(o, corner, dx, dy, min) });
+  }
+  const minScale = groupMinScale(members, (m) => minResize(m, m.kind === 'ink'));
+  const resize = prepareSelectionResize(members, corner, minScale, textHeightIn(texts));
+  return (dx, dy) => keepFonts(resize(dx, dy), texts);
 }
 
 interface Drag {
@@ -38,22 +90,23 @@ interface Drag {
   ly: number;
   started: boolean;
   ids: string[];
-  origin: (Box & { id: string })[];
+  origin: TileBox[];
+  /** Translation applied so far, and the raw pointer travel it derives from (world px). */
   tx: number;
   ty: number;
+  rx: number;
+  ry: number;
   /** A plain click on one of several selected blocks collapses the selection to it. */
   collapseTo: string | null;
-  /** Dragging a corner handle resizes origin[0] instead of moving. */
-  corner?: Corner;
   /** The block was already the only selection when pressed: releasing without a drag opens it. */
   open?: boolean;
-  /** Raw (unsnapped) pointer travel in world px, and the held snap lines. */
-  rx?: number;
-  ry?: number;
-  moveLock?: MoveLock;
-  resizeLock?: ResizeLock | null;
-  /** Boxes of the tiles the gesture may align to, captured at the first move. */
-  targets?: Box[];
+  /** Dragging a corner grip resizes instead of moving. */
+  resize?: ReturnType<typeof resizer>;
+  /** What a canceled resize puts back. */
+  revert?: Record<string, ItemPatch>;
+  hit: DockHit | null;
+  /** The stationary tiles, captured at the first move. */
+  targets: TileBox[];
 }
 
 type Point = { x: number; y: number };
@@ -71,6 +124,7 @@ export interface SearchLayer {
 }
 
 interface Props {
+  boardId: string | null;
   board: Board;
   /** The boards overview's own cards (the main area). */
   main: Board;
@@ -135,6 +189,7 @@ const sizeOf = (camera: CameraApi) => {
 const detailOf = (zoom: number) => (zoom > HI_RES_ZOOM ? 2 : zoom < LOW_ZOOM ? 0 : 1);
 
 export function Canvas({
+  boardId,
   board: baseBoard,
   main,
   camera,
@@ -163,7 +218,6 @@ export function Canvas({
   // While a search view is active, every interaction targets the temp items.
   const board = searchActive ? search.board : showBoard ? baseBoard : main;
   const { frameRef, worldRef } = camera;
-  const [dragging, setDragging] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const boardActive = (showBoard || !!overview) && !busy;
   const boardActiveRef = useRef(boardActive);
@@ -187,14 +241,62 @@ export function Canvas({
     baseBoardRef.current = baseBoard;
   });
   const drag = useRef<Drag | null>(null);
-  /** Alignment guides shown only while a snap is held. */
-  const [guides, setGuides] = useState<{ list: Guide[]; zoom: number } | null>(null);
-  const showGuides = (list: Guide[], zoom: number) =>
-    setGuides((prev) => {
-      if (!list.length) return prev ? null : prev;
-      const same = prev && prev.zoom === zoom && prev.list.length === list.length && prev.list.every((g, n) => g.axis === list[n].axis && g.at === list[n].at && g.from === list[n].from && g.to === list[n].to);
-      return same ? prev : { list, zoom };
-    });
+  const [gesture, setGesture] = useState<'move' | 'resize' | null>(null);
+  const dragging = gesture === 'move';
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  /** A dock is animating into place: the toolbar waits for it. */
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef(0);
+  const animations = useRef(new Map<string, Animation>());
+  const [motionPreference] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+  const [coarse] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  const gesturesActive = boardActive && !covered && tool === 'cursor';
+  const selectedBoxes = useMemo(() => board.items.filter((item) => board.selected.has(item.id)).map(tileBox), [board.items, board.selected]);
+
+  // Trace current positions so the same boundary joins and splits during drag and resize.
+  const [outlineZoom, setOutlineZoom] = useState(() => camera.get().zoom);
+  useLayoutEffect(() => {
+    if (!dragging) return;
+    const sync = () => setOutlineZoom(camera.get().zoom);
+    sync();
+    return camera.subscribe(sync);
+  }, [camera, dragging]);
+  const groups = useMemo(() => connectedGroups(board.items.map(tileBox), dragging ? board.selected : undefined, outlineZoom), [board.items, board.selected, dragging, outlineZoom]);
+
+  const finishSettle = (ids: string[]) => ids.forEach((id) => [id, `${id}:text`].forEach((key) => animations.current.get(key)?.cancel()));
+  /** Visual only: the data already holds the final boxes. */
+  const settle = (from: TileBox[], to: Record<string, ItemPatch>) => {
+    if (motionPreference.matches) return;
+    // Start the card and glyphs on the release clock, including time spent
+    // waiting for the browser to paint the first animation frame.
+    const start = performance.now();
+    finishSettle(from.map((b) => b.id));
+    let n = 0;
+    for (const b of from) {
+      const end = to[b.id];
+      const el = frameRef.current?.querySelector<HTMLElement>(`[data-block="${b.id}"]`);
+      if (!end || !el?.animate) continue;
+      const delay = Math.min(n++ * SETTLE_LAG_MS, SETTLE_LAG_MS * 3);
+      const options: KeyframeAnimationOptions = { duration: SETTLE_MS, delay, easing: settleEasing(), fill: 'backwards' };
+      // Read where the words are now, before React commits the centred layout.
+      const glide = end.textAlign === 'center' ? prepareGlide(el, { w: end.w!, h: end.h! }, 'center') : null;
+      if (glide) queueMicrotask(() => animations.current.set(`${b.id}:text`, glide(options, start)));
+      const motion = el.animate(
+        [
+          { translate: `${b.x - end.x!}px ${b.y - end.y!}px`, width: `${b.w}px`, height: `${b.h}px` },
+          { translate: '0px 0px', width: `${end.w}px`, height: `${end.h}px` },
+        ],
+        options,
+      );
+      motion.startTime = start;
+      animations.current.set(b.id, motion);
+    }
+    if (!n) return;
+    setSettling(true);
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => setSettling(false), SETTLE_MS + SETTLE_LAG_MS * 3);
+  };
+  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
   const [focus, setFocus] = useState<{ id: string; origin: DOMRect; items: BoardItem[] } | null>(null);
   const enterBoardRef = useRef(onEnterBoard);
   const moveToBoardRef = useRef(onMoveToBoard);
@@ -212,12 +314,21 @@ export function Canvas({
     overRef.current = id;
     setFolder(id ? { id, state: 'over' } : null);
   };
+  useLayoutEffect(() => {
+    setHoverId(null);
+    if (!drag.current) return;
+    drag.current = null;
+    setGesture(null);
+    overRef.current = null;
+    setFolder(null);
+  }, [boardId, gesturesActive, searchActive]);
   /** A plain click: sub-board cards open their board, everything else opens the focus view. */
   const open = (el: HTMLElement, id: string) => {
     const item = boardRef.current.items.find((i) => i.id === id);
     if (!item) return;
     if (item.boardId) return enterBoardRef.current(item.boardId);
     const ref = refsStore.get(item.refId);
+    if (ref?.textStyle && ref.userAdded) return editNoteRef.current(id);
     if (ref?.kind === 'note' && ref.userAdded) return; // double-click edits it instead
     setFocus({ id, items: boardRef.current.items.filter((i) => !refsStore.get(i.refId)?.ink), origin: (el.querySelector('.block__card') ?? el).getBoundingClientRect() });
   };
@@ -269,16 +380,9 @@ export function Canvas({
   /* ---------- Block gestures ---------- */
   const handlers = useRef<BlockHandlers>({
     onPointerDown(e, id) {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || drag.current) return;
       e.stopPropagation();
       const b = boardRef.current;
-      const corner = (e.target as HTMLElement).dataset.corner as Corner | undefined;
-      const item = corner && b.items.find((i) => i.id === id);
-      if (item) {
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        drag.current = { pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, started: false, ids: [id], origin: [snapBox(item)], tx: 0, ty: 0, collapseTo: null, corner };
-        return;
-      }
       const selected = b.selected.has(id);
       let ids: string[];
       let collapseTo: string | null = null;
@@ -290,8 +394,8 @@ export function Canvas({
         ids = [...b.selected];
         if (ids.length > 1) collapseTo = id;
       } else {
-        b.select([id], false);
-        ids = [id];
+        ids = pressSelection(b.items.map(tileBox), b.selected, id);
+        b.select(ids, false);
       }
       b.bringToFront(ids);
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -304,72 +408,70 @@ export function Canvas({
         ly: e.clientY,
         started: false,
         ids,
-        origin: b.items.filter((i) => set.has(i.id)).map(snapBox),
+        origin: b.items.filter((i) => set.has(i.id)).map(tileBox),
         tx: 0,
         ty: 0,
+        rx: 0,
+        ry: 0,
         collapseTo,
         open: selected && b.selected.size === 1,
+        hit: null,
+        targets: [],
       };
     },
     onPointerMove(e) {
       const d = drag.current;
       if (!d || d.pointerId !== e.pointerId) return;
       if (!e.buttons) {
-        // The release was missed (left the window, lost capture): end the gesture instead of following the cursor.
-        drag.current = null;
-        showGuides([], 1);
-        if (d.started && !d.corner) {
-          setDragging(false);
-          setOver(null);
-        }
+        // Treat a missed release like cancellation, including restoring a live resize.
+        endGestureRef.current(d.pointerId, 'pointercancel');
         return;
       }
       if (!d.started) {
         if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < DRAG_THRESHOLD) return;
         d.started = true;
         const ids = new Set(d.ids);
-        d.targets = boardRef.current.items.filter((i) => !ids.has(i.id)).map(snapBox);
-        if (!d.corner) setDragging(true);
+        d.targets = boardRef.current.items.filter((i) => !ids.has(i.id)).map(tileBox);
+        if (d.resize) finishSettle(d.ids);
+        setGesture(d.resize ? 'resize' : 'move');
       }
       const z = camera.get().zoom;
-      const targets = d.targets ?? [];
-      if (d.corner) {
-        const o = d.origin[0];
-        const min = minResize(o, !!refsStore.get(boardRef.current.items.find((i) => i.id === o.id)?.refId ?? '')?.ink);
-        const raw = resizeFromCorner(o, d.corner, (e.clientX - d.sx) / z, (e.clientY - d.sy) / z, min);
-        const s = snapResize(o, d.corner, raw, min, targets, z, d.resizeLock ?? null);
-        d.resizeLock = s.lock;
-        showGuides(s.guides, z);
-        boardRef.current.resize({ [o.id]: s.box });
+      if (d.resize) {
+        boardRef.current.resize(d.resize((e.clientX - d.sx) / z, (e.clientY - d.sy) / z));
         return;
       }
-      // Track the raw pointer travel; the snapped translation is derived from it, so releasing a snap needs no memory.
-      d.rx = (d.rx ?? 0) + (e.clientX - d.lx) / z;
-      d.ry = (d.ry ?? 0) + (e.clientY - d.ly) / z;
+      // Track the raw pointer travel; any magnet is derived from it, so releasing one needs no memory.
+      d.rx += (e.clientX - d.lx) / z;
+      d.ry += (e.clientY - d.ly) / z;
       d.lx = e.clientX;
       d.ly = e.clientY;
-      const s = snapMove(d.origin, d.rx, d.ry, targets, z, d.moveLock);
-      d.moveLock = s.lock;
-      showGuides(s.guides, z);
-      const dx = s.tx - d.tx;
-      const dy = s.ty - d.ty;
-      d.tx = s.tx;
-      d.ty = s.ty;
-      if (dx || dy) boardRef.current.move(d.ids, dx, dy);
       const p = camera.screenToWorld(e.clientX, e.clientY);
       const under = dropTargets.current
         .filter((i) => i.boardId && !d.ids.includes(i.id) && p.x >= i.x && p.x <= i.x + i.w && p.y >= i.y && p.y <= i.y + i.h)
         .sort((a, b) => b.z - a.z)[0];
       setOver(under?.id ?? null);
+      // A folder drop wins over docking.
+      const next = under ? null : dragDock(d.origin, d.rx, d.ry, d.targets, z, d.hit);
+      d.hit = next?.hit ?? null;
+      const tx = next?.dx ?? d.rx;
+      const ty = next?.dy ?? d.ry;
+      const dx = tx - d.tx;
+      const dy = ty - d.ty;
+      d.tx = tx;
+      d.ty = ty;
+      if (dx || dy) boardRef.current.move(d.ids, dx, dy);
     },
     onPointerUp(e, id) {
       const d = drag.current;
       if (!d || d.pointerId !== e.pointerId) return;
       drag.current = null;
-      showGuides([], 1);
-      if (d.corner) return;
+      setGesture(null);
+      if (d.resize) {
+        // A resize applies live, so anything but a real release (Escape, cancel, lost capture) puts it back.
+        if (d.started && e.type !== 'pointerup') boardRef.current.resize(d.revert!);
+        return;
+      }
       if (d.started) {
-        setDragging(false);
         const target = dropTargets.current.find((i) => i.id === overRef.current);
         if (target?.boardId && e.type === 'pointerup') {
           moveToBoardRef.current(d.ids, target.boardId, { x: Math.min(...d.origin.map((o) => o.x)), y: Math.min(...d.origin.map((o) => o.y)) });
@@ -377,7 +479,21 @@ export function Canvas({
           setFolder({ id: target.id, state: 'received' });
           window.clearTimeout(receivedTimer.current);
           receivedTimer.current = window.setTimeout(() => setFolder(null), 450);
-        } else setOver(null);
+          return;
+        }
+        setOver(null);
+        if (e.type === 'pointercancel') {
+          boardRef.current.move(d.ids, -d.tx, -d.ty);
+        } else if (d.hit && e.type === 'pointerup') {
+          const moved = d.origin.map((o) => ({ ...o, x: o.x + d.tx, y: o.y + d.ty }));
+          const texts = textsOf(boardRef.current.items, new Set(d.ids));
+          const fitted = keepFonts(settleDock(moved, d.targets, d.hit, DOCK_MIN_SIDE, textHeightIn(texts)), texts);
+          const target = d.targets.find((t) => t.id === d.hit!.targetId)!;
+          const sizes = centerCaption(fitted, boardRef.current.items, texts, target, d.hit.movingId);
+          boardRef.current.resize(sizes);
+          // The fitted tile leads, the rest follow a beat behind.
+          settle([...moved].sort((a, b) => Number(b.id === d.hit!.movingId) - Number(a.id === d.hit!.movingId)), sizes);
+        }
       } else if (e.type === 'pointerup' && !e.shiftKey) {
         if (d.collapseTo === id) boardRef.current.select([id], false);
         else if (d.open) openRef.current(e.currentTarget, id);
@@ -409,11 +525,58 @@ export function Canvas({
     },
   }).current;
 
+  /** End the gesture from outside its element: a canceled one (Escape, Delete) never drops, docks or keeps a resize. */
+  const endGesture = (pointerId: number, type: string) =>
+    handlers.onPointerUp({ pointerId, type, shiftKey: false } as PointerEvent<HTMLElement>, '');
+  const endGestureRef = useRef(endGesture);
+  // The element holding the gesture can unmount under it, so its release is also heard on the window.
+  useEffect(() => {
+    const release = (e: globalThis.PointerEvent) => endGestureRef.current(e.pointerId, e.type);
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, []);
+
+  /** Items as they are now, in the shape a canceled resize writes back. */
+  const snapshot = (ids: string[]): Record<string, ItemPatch> =>
+    Object.fromEntries(boardRef.current.items.filter((i) => ids.includes(i.id)).map(({ id, x, y, w, h, fontSize, autoWidth }) =>
+      [id, { x, y, w, h, ...(fontSize === undefined ? null : { fontSize }), ...(autoWidth ? { autoWidth } : null) }]));
+
+  function startCornerResize(e: PointerEvent<HTMLElement>) {
+    if (e.button !== 0 || drag.current || !selectedBoxes.length) return;
+    const corner = e.currentTarget.dataset.corner as Corner;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const ids = selectedBoxes.map(({ id }) => id);
+    drag.current = {
+      pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY,
+      started: false, ids, origin: selectedBoxes, tx: 0, ty: 0, rx: 0, ry: 0, collapseTo: null, hit: null, targets: [],
+      resize: resizer(boardRef.current.items, selectedBoxes, corner),
+      revert: snapshot(ids),
+    };
+  }
+
+  function resizeByKey(e: KeyboardEvent<HTMLButtonElement>, corner: Corner) {
+    if (drag.current) return;
+    const step = (e.shiftKey ? NUDGE_BIG : NUDGE) / camera.get().zoom;
+    const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+    const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    e.stopPropagation();
+    boardRef.current.resize(resizer(boardRef.current.items, selectedBoxes, corner)(dx, dy));
+  }
+
   /* ---------- Global keys ---------- */
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (isTypingTarget(e.target) || !boardActiveRef.current || document.querySelector('[aria-modal="true"]')) return;
       const b = boardRef.current;
+      const gesture = drag.current;
+      if (gesture && (e.key === 'Escape' || e.key === 'Delete' || e.key === 'Backspace')) endGestureRef.current(gesture.pointerId, 'pointercancel');
       if ((e.key === 'Delete' || e.key === 'Backspace') && b.selected.size) {
         e.preventDefault();
         removeRef.current([...b.selected]);
@@ -473,6 +636,12 @@ export function Canvas({
     e.currentTarget.setPointerCapture(e.pointerId);
     marquee.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, base: e.shiftKey ? [...boardRef.current.selected] : [], moved: false };
   };
+  /** Which tile the pointer is over, for hover arcs and group outlines. The overlay's grips keep the last one. */
+  const onFrameOver = (e: PointerEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    if (target.closest('[data-canvas-selection]')) return;
+    setHoverId(target.closest<HTMLElement>('[data-block]')?.dataset.block ?? null);
+  };
   const onFrameMove = (e: PointerEvent<HTMLDivElement>) => {
     const m = marquee.current;
     if (!m || m.id !== e.pointerId) return;
@@ -504,7 +673,14 @@ export function Canvas({
 
   // Always mounted, wherever the camera is: selected (so drag and resize), focused, being edited, folder drop target.
   const keep = new Set<string>([...main.selected, ...baseBoard.selected, ...search.board.selected, focusedId, focus?.id, editingItemId, folder?.id].filter((id) => id != null));
+  const visibleGroups = groups.filter((group) => group.boxes.some(({ id, x, y, w, h }) =>
+    keep.has(id) || id === hoverId || !win || (x < win.x + win.w && x + w > win.x && y < win.y + win.h && y + h > win.y),
+  ));
+  const overlay = boardActive && !covered && tool === 'cursor';
+  const hovered = overlay && !gesture && !box && hoverId && !board.selected.has(hoverId) ? board.items.find((i) => i.id === hoverId) : undefined;
+  const layerFade = showBoard ? (boardFade ?? undefined) : undefined;
 
+  const dropTiles = useMemo(() => [...main.items, ...tileItems], [main.items, tileItems]);
   const selectedItems = board.items.filter((i) => board.selected.has(i.id));
 
   return (
@@ -513,6 +689,8 @@ export function Canvas({
       className={['canvas-frame', (dropActive || fileDrop.active) && 'is-drop', busy && 'is-busy', covered && 'is-covered'].filter(Boolean).join(' ')}
       inert={covered || undefined}
       onPointerDown={onFrameDown}
+      onPointerOver={onFrameOver}
+      onPointerLeave={() => setHoverId(null)}
       onPointerMove={onFrameMove}
       onPointerUp={onFrameUp}
       onPointerCancel={onFrameUp}
@@ -540,6 +718,10 @@ export function Canvas({
         onFocus={(e) => setFocusedId((e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block ?? null)}
         onBlur={() => setFocusedId(null)}
       >
+        {/* Group outlines sit under both card layers, and cross-fade with the board's cards. */}
+        <div className="contact-layer" data-fade={layerFade}>
+          <CanvasContact groups={visibleGroups} zoom={outlineZoom} />
+        </div>
         {overview && (
           <BoardsOverview {...overview} camera={camera} drop={folder}>
             {culled(main.items, win, keep).map((item) => (
@@ -599,23 +781,13 @@ export function Canvas({
               })}
           </div>
         )}
-        {guides?.list.map((g) => (
-          <div
-            key={`${g.axis}-${g.at}`}
-            aria-hidden
-            data-snap-guide={g.axis}
-            style={{
-              position: 'absolute',
-              pointerEvents: 'none',
-              zIndex: 2147483000,
-              background: 'color-mix(in srgb, var(--accent) 58%, transparent)',
-              left: g.axis === 'x' ? g.at - 0.5 / guides.zoom : g.from,
-              top: g.axis === 'x' ? g.from : g.at - 0.5 / guides.zoom,
-              width: g.axis === 'x' ? 1 / guides.zoom : g.to - g.from,
-              height: g.axis === 'x' ? g.to - g.from : 1 / guides.zoom,
-            }}
-          />
-        ))}
+        <div className="contact-layer overlay-layer" data-fade={layerFade}>
+          <CanvasSelectionFrame camera={camera} coarse={coarse}
+            selected={overlay ? selectedBoxes : []} hovered={hovered ? tileBox(hovered) : null}
+            onPointerDown={startCornerResize}
+            onPointerMove={(e) => handlers.onPointerMove(e, '')} onPointerUp={(e) => handlers.onPointerUp(e, '')}
+            onKeyDown={resizeByKey} />
+        </div>
       </div>
       {boardActive && tool === 'draw' && <InkLayer camera={camera} board={board} pen={pen} />}
       {boardActive && tool === 'hand' && <div className="tool-layer" data-tool="hand" />}
@@ -637,10 +809,12 @@ export function Canvas({
             onDone={search.onDone}
           />
         )}
-        {boardActive && selectedItems.length > 0 && !dragging && (
+        {boardActive && selectedItems.length > 0 && !gesture && !settling && (
           <SelectionMenu
             camera={camera}
             items={selectedItems}
+            tiles={board === main ? dropTiles : board.items}
+            onAlign={(id, textAlign) => board.resize({ [id]: { textAlign } })}
             onAddToBoard={searchActive ? () => search.onKeepItems(selectedItems.map((i) => i.id)) : undefined}
             onDuplicate={() => board.duplicate(selectedItems.map((i) => i.id))}
             onDelete={() => removeItems(selectedItems.map((i) => i.id))}

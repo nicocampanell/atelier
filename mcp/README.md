@@ -36,6 +36,7 @@ The MCP also accepts `ATELIER_SUPABASE_URL` and `ATELIER_SUPABASE_ANON_KEY`. Inc
 
 ## Build from a save or board
 
+- Paste a canvas selection (select, then ⌘C) into your agent. It holds one short id per item; `get_references` fetches them all in one call, from the desktop app's library or the hosted one. Text only unless `images` is set.
 - Open one saved reference with `inspect_reference`. Pass either `saveId` or the exact saved `sourceUrl`. The tool returns the save's provenance and any available image or video frames.
 - Use `export_board_brief` to read a hosted board. `direction` draws from its visuals, `implement` includes the notes as requirements, and `full` includes both. Open the saves you intend to use before building.
 - Use `export_combined_brief` with roles per board when different boards set palette, layout, or motion. `search_references` and `list_visual_tags` help you find specific details. The metadata-only `get_reference` and URL-only `get_reference_preview` remain available.

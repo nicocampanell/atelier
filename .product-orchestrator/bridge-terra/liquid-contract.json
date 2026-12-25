@@ -1,0 +1,1 @@
+{"criteria_revision":"liquid-3","required":["chromium","webkit"],"inputs":["web/src","web/package.json","desktop/src-tauri/src","desktop/src-tauri/build-app.sh"]}

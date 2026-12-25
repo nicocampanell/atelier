@@ -1,0 +1,457 @@
+{
+  "results": [
+    {
+      "name": "z1-light three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z1-light gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 188,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 506,
+          "w": 188,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 189.57998657226562,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 489.4200134277344,
+          "w": 189.57998657226562,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 384,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 378,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 366,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 286,
+          "w": 354,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 836,
+          "w": 234,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z1-light two joined outlines",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "z1-light no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "z1-light three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z1-light joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "z0.5-light three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z0.5-light gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 513,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 498,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 489,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 483,
+          "w": 174,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 352,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 293,
+          "w": 337,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 843,
+          "w": 220,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z0.5-light two joined outlines",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "z0.5-light no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "z0.5-light three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z0.5-light joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "z2-dark three initial outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z2-dark gap 60",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 436,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark gap 45",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 421,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark gap 36",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 412,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark gap 30",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 406,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark gap 18",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 388,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark gap 6",
+      "ok": true,
+      "detail": [
+        {
+          "x": 272,
+          "w": 388,
+          "opacity": 1,
+          "filter": false
+        },
+        {
+          "x": 822,
+          "w": 262,
+          "opacity": 1,
+          "filter": false
+        }
+      ]
+    },
+    {
+      "name": "z2-dark two joined outlines",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "z2-dark no separate bridge or tick",
+      "ok": true
+    },
+    {
+      "name": "z2-dark three split outlines",
+      "ok": true,
+      "detail": 3
+    },
+    {
+      "name": "z2-dark joined outline persists after release",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "detach splits pair",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "Escape restores joined outline",
+      "ok": true,
+      "detail": 1
+    },
+    {
+      "name": "folder suppresses merge",
+      "ok": true,
+      "detail": 2
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "failures": []
+}

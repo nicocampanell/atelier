@@ -7,7 +7,7 @@ import { LINK_SIZE, ensureOriginal, countReferences, linkImageHeight, refsIntern
 import { NoteEditor } from '../add/NoteEditor';
 import { StatusOverlay } from '../add/StatusOverlay';
 import { InkSvg } from './InkSvg';
-import { FRAME_PAD } from './frame';
+import { displayText, textFontSize } from './textBox';
 import './canvas.css';
 
 export interface BlockHandlers {
@@ -42,8 +42,6 @@ interface Props extends BlockHandlers {
   drop?: 'over' | 'received';
 }
 
-const CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
-
 /** Sub-board card: the preview box (PREVIEW_W x PREVIEW_H) is scaled to fit above the footer. */
 const BOARD_INSET = 6;
 const BOARD_FOOTER = 40;
@@ -56,17 +54,14 @@ interface ShellProps extends BlockHandlers {
   item: BoardItem;
   className: string;
   label: string;
-  selected: boolean;
   inert: boolean;
   phase?: 'enter' | 'exit';
   delay?: number;
-  /** World px between the outer boundary and the card. Freestanding text uses 0. */
-  pad?: number;
   children: ReactNode;
 }
 
-/** The positioned, focusable, draggable root shared by every block kind. */
-function Shell({ item, className, label, selected, inert, phase, delay, pad = FRAME_PAD, children, ...h }: ShellProps) {
+/** The positioned, focusable, draggable root shared by every block kind. Its box is the card itself. */
+function Shell({ item, className, label, inert, phase, delay, children, ...h }: ShellProps) {
   return (
     <div
       className={className}
@@ -77,12 +72,11 @@ function Shell({ item, className, label, selected, inert, phase, delay, pad = FR
       role="group"
       aria-label={label}
       style={{
-        left: item.x - pad,
-        top: item.y - pad,
-        width: item.w + pad * 2,
-        height: item.h + pad * 2,
+        left: item.x,
+        top: item.y,
+        width: item.w,
+        height: item.h,
         zIndex: item.z,
-        ['--frame-pad' as string]: `${pad}px`,
         ...(phase ? ({ '--delay': `${delay ?? 0}ms` } as CSSProperties) : null),
       }}
       onPointerDown={(e) => h.onPointerDown(e, item.id)}
@@ -94,13 +88,6 @@ function Shell({ item, className, label, selected, inert, phase, delay, pad = FR
       onDoubleClick={(e) => h.onDoubleClick(e, item.id)}
     >
       {children}
-      {selected && (
-        <>
-          {CORNERS.map((c) => (
-            <i key={c} className={`block__handle block__handle--${c}`} data-corner={c} aria-hidden="true" />
-          ))}
-        </>
-      )}
     </div>
   );
 }
@@ -119,7 +106,7 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
   const inert = !!dimmed || phase === 'exit';
   const lifted = selected && dragging;
   const state = [selected && 'is-selected', lifted && 'is-lifted', dimmed && 'is-dimmed', drop && `is-drop-${drop}`];
-  const shell = { item, selected, inert, phase, delay, ...h };
+  const shell = { item, inert, phase, delay, ...h };
   // Low detail: the image fades out first (CSS), then unmounts so 1000 far-off cards are just boxes.
   const [imgGone, setImgGone] = useState(false);
   useEffect(() => {
@@ -169,21 +156,21 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
 
   if (ref.ink) {
     return (
-      <Shell {...shell} className={cls} label="Drawing" pad={0}>
+      <Shell {...shell} className={cls} label="Drawing">
         <InkSvg ink={ref.ink} w={ref.w} h={ref.h} interactive />
       </Shell>
     );
   }
 
-  // Freestanding text: no card chrome, no frame pad — just the glyphs.
+  // Freestanding text: no card chrome — just the glyphs.
   if (ref.textStyle) {
-    const fontSize = ({ small: 16, medium: 24, large: 36 }[ref.textStyle]) * item.w / ref.w;
+    const fontSize = textFontSize(item, ref);
     return (
-      <Shell {...shell} className={cls} label={ref.title || ref.body || 'Text'} pad={0}>
+      <Shell {...shell} className={cls} label={ref.title || ref.body || 'Text'}>
         {editing && ref.userAdded ? (
-          <NoteEditor reference={ref} onDone={() => onEditDone?.()} />
+          <NoteEditor reference={ref} itemId={item.id} fontSize={fontSize} textAlign={item.textAlign} onDone={() => onEditDone?.()} />
         ) : (
-          <div className="block__free-text" style={{ fontSize }}>{ref.body || 'Text'}</div>
+          <div className={ref.body ? 'text-box block__free-text' : 'text-box block__free-text is-empty'} style={{ fontSize, textAlign: item.textAlign }}>{displayText(ref.body ?? '')}</div>
         )}
       </Shell>
     );

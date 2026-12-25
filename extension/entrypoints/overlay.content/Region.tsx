@@ -5,7 +5,7 @@ import { clampPoint, rectBetween, viewportRect, type Point, type Rect } from "./
 
 export interface RegionRect { x: number; y: number; w: number; h: number; dpr: number }
 
-export function Region({ onFinish }: { onFinish: (rect: RegionRect | null) => void }) {
+export function Region({ onFinish, hint }: { onFinish: (rect: RegionRect | null) => void; hint: string }) {
   const [start, setStart] = useState<Point | null>(null);
   const [box, setBox] = useState<Rect | null>(null);
   const [drawing, setDrawing] = useState(false);
@@ -48,7 +48,7 @@ export function Region({ onFinish }: { onFinish: (rect: RegionRect | null) => vo
       }}
       onPointerUp={() => setDrawing(false)}
     >
-      {!box && <div className="hint">Drag to select an area. Esc to cancel.</div>}
+      {!box && <div className="hint">{hint}</div>}
       {box && (
         <div className="box" style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
           <span className="size">{Math.round(box.width)} × {Math.round(box.height)}</span>

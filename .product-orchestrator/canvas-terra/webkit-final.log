@@ -1,0 +1,47 @@
+DONE S4 PASS {"info":{"tick":57,"size":"170x235.4","gap":6},"fails":[]}
+DONE S3 PASS {"info":{"img":"240x240","textW":240,"gapW":6,"inner":6,"font":16},"fails":[]}
+DONE S1 PASS {"info":{"tickLen":"0/12/26/33/28","tickSlide":20,"magnetGap":6,"w":160,"gap":6,"h":"39/39"},"fails":[]}
+DONE S5 PASS {"info":{"outlines":"1->2"},"fails":[]}
+DONE S6 PASS {"info":{"subpaths":2,"closed":2,"stroke":"rgba(20, 18, 14, 0.16)","width":1,"pathBox":"286,166 310x310"},"fails":[]}
+DONE S2 PASS {"info":{"h":260,"gap":6,"ms":280,"anim":300,"midFrames":8,"arcsLate":0,"over":0,"back":0,"travel":130,"regrab":"press 182.1->214.2, dragged to 566"},"fails":[]}
+DONE S8 PASS {"info":{"hits":"16/16"},"fails":[]}
+DONE S10 PASS {"info":{"settleMs":0,"anim":0,"mid":0,"stroke":"rgba(255, 255, 255, 0.16)"},"fails":[]}
+DONE S9 PASS {"info":{"z0.5tick":"34x3","z0.5":"gap 6 h 400/400","z2tick":"23x3","z2":"gap 6 h 100/100"},"fails":[]}
+DONE S7 PASS {"info":{"hug":"75->174","typed":"320x135 4L","resize":"320->230","sml":"16:97 36:538 24:222","shift":"in 0 out 0"},"fails":[]}
+DONE S11 PASS {"info":{"B":"800,300","T":"800,500"},"fails":[]}
+DONE S12 PASS {"info":{"hover":0,"selected":0,"multi":0,"text-sel":0,"drag":0},"fails":[]}
+DONE S14 PASS {"info":{"font":30,"box":"224x380","lines":"10/10","glyphDx":0,"glyphDy":0,"groups":1,"outline":"274,136 468x626"},"fails":[]}
+DONE S16 FAIL {"info":{"folderTick":74,"ink":"J 750,280 100x100 K 580,250 160x160"},"fails":["no tick over folder (74)"]}
+DONE S18 PASS {"info":{"text_under_image":"clear","caption":"align=center skew=0","toggle":"center->left->center","image_under_image":"clear","under_the_header":"clear","boxed_in_above+below":"clear","long_paragraph":"clear","paragraph":"6L align=left leftSpread=0"},"fails":[]}
+DONE S15 PASS {"info":{"br":"k=1.2 pin=0,0 gaps=6/6 font=16","bl":"k=1.2 pin=0,0 gaps=6/6 font=16","tr":"k=1.2 pin=0,0 gaps=6/6 font=16","tl":"k=1.2 pin=0,0 gaps=6/6 font=16"},"fails":[]}
+DONE S21 PASS {"info":{"subpaths":2,"groups":1},"fails":[]}
+SEARCH DEBUG "Boards\nLibrary\nesc\nTAGS\nRESULTS · 2\nShow on canvas →\nAdd to board\nzebra harbour\nAdd to board\nzebra meadow\nzebra harbour\nharness\nzebra meadow\nharness\nD\nharness\nBoards\nHarness\n· 3 references"
+AFTER SHOW "Boards\nLibrary\nSearch references\n⌘K\nzebra harbour\nharness\nzebra meadow\nharness\nD\nharness\nzebra harbour\nharness\nzebra meadow\nharness\n2 results for “zebra”\nKeep on board\nBoards\nHarness\n· 3 references" 1
+DONE S19 PASS {"info":{"cmdZ":"no undo","pan":"-60,-90","zoom":1.35},"fails":[]}
+DONE S20 PASS {"info":{"below_row":"r0>r1>r2>r3>r4 changes=4 gaps=0","staggered_edge":"r0>r1>r2>r3>r4 changes=4 gaps=0","hole_same_size":"406,286 100x100 overlap=0","hole_bigger":"406,286 100x100 overlap=0","hole_off_centre":"406,286 100x100 overlap=0"},"fails":[]}
+DONE S13 FAIL {"info":{"tiles":200,"frames":40,"p50":33,"p95":35,"max":35},"fails":["p95 frame < 20ms (35ms)"]}
+DONE S17 PASS {"info":{"progress":"33ms:20%(ref 21) 67ms:48%(ref 54) 100ms:70%(ref 78) 133ms:84%(ref 85) 200ms:96%(ref 99)"},"fails":[]}
+S1 PASS  tickLen=0/12/26/33/28 tickSlide=20 magnetGap=6 w=160 gap=6 h=39/39
+S2 PASS  h=260 gap=6 ms=280 anim=300 midFrames=8 arcsLate=0 over=0 back=0 travel=130 regrab=press 182.1->214.2, dragged to 566
+S3 PASS  img=240x240 textW=240 gapW=6 inner=6 font=16
+S4 PASS  tick=57 size=170x235.4 gap=6
+S5 PASS  outlines=1->2
+S6 PASS  subpaths=2 closed=2 stroke=rgba(20, 18, 14, 0.16) width=1 pathBox=286,166 310x310
+S7 PASS  hug=75->174 typed=320x135 4L resize=320->230 sml=16:97 36:538 24:222 shift=in 0 out 0
+S8 PASS  hits=16/16
+S9 PASS  z0.5tick=34x3 z0.5=gap 6 h 400/400 z2tick=23x3 z2=gap 6 h 100/100
+S10 PASS  settleMs=0 anim=0 mid=0 stroke=rgba(255, 255, 255, 0.16)
+S11 PASS  B=800,300 T=800,500
+S12 PASS  hover=0 selected=0 multi=0 text-sel=0 drag=0
+S13 FAIL  tiles=200 frames=40 p50=33 p95=35 max=35
+     x p95 frame < 20ms (35ms)
+S14 PASS  font=30 box=224x380 lines=10/10 glyphDx=0 glyphDy=0 groups=1 outline=274,136 468x626
+S15 PASS  br=k=1.2 pin=0,0 gaps=6/6 font=16 bl=k=1.2 pin=0,0 gaps=6/6 font=16 tr=k=1.2 pin=0,0 gaps=6/6 font=16 tl=k=1.2 pin=0,0 gaps=6/6 font=16
+S16 FAIL  folderTick=74 ink=J 750,280 100x100 K 580,250 160x160
+     x no tick over folder (74)
+S17 PASS  progress=33ms:20%(ref 21) 67ms:48%(ref 54) 100ms:70%(ref 78) 133ms:84%(ref 85) 200ms:96%(ref 99)
+S18 PASS  text_under_image=clear caption=align=center skew=0 toggle=center->left->center image_under_image=clear under_the_header=clear boxed_in_above+below=clear long_paragraph=clear paragraph=6L align=left leftSpread=0
+S19 PASS  cmdZ=no undo pan=-60,-90 zoom=1.35
+S20 PASS  below_row=r0>r1>r2>r3>r4 changes=4 gaps=0 staggered_edge=r0>r1>r2>r3>r4 changes=4 gaps=0 hole_same_size=406,286 100x100 overlap=0 hole_bigger=406,286 100x100 overlap=0 hole_off_centre=406,286 100x100 overlap=0
+S21 PASS  subpaths=2 groups=1
+[webkit] 19/21 passed in 51s, strips in /tmp/altelier-ref/shots

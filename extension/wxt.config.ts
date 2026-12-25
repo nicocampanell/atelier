@@ -66,11 +66,16 @@ export default defineConfig({
       "https://x.com/*",
       "https://twitter.com/*",
       "https://www.instagram.com/*",
+      // Double-Option pick pages: the preview overlay is injected without a toolbar gesture.
+      "https://app.slack.com/*",
+      "https://figma.com/*",
+      "https://www.figma.com/*",
       ...(extraOrigin ? [`${extraOrigin}/*`] : []),
       ...(testMode ? ["<all_urls>"] : []),
     ],
     // Custom / production server origins are requested at sign-in when not baked above.
-    optional_host_permissions: ["http://*/*", "https://*/*"],
+    // <all_urls> is only requested by the popup's Double-Option toggle (captureVisibleTab without a gesture).
+    optional_host_permissions: ["http://*/*", "https://*/*", "<all_urls>"],
     action: { default_title: "Save to Atelier" },
     commands: {
       "save-page": {

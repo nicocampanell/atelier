@@ -3,15 +3,25 @@ import { copySelectionText } from './copySelection';
 import type { BoardItem, Reference } from '../types';
 
 const item = (id: string, refId: string): BoardItem => ({ id, refId, x: 0, y: 0, w: 10, h: 10, z: 0 });
-const ref: Reference = { id: 'r', kind: 'note', title: 'Idea', body: 'Details', source: 'Note', tags: ['type'], color: '#fff', w: 10, h: 10 };
+const HEADER = 'Atelier references. Fetch all with the atelier MCP tool get_references(ids):';
+const ref = (over: Partial<Reference>): Reference => ({
+  id: 'u-fbe4ceaf-a9be-42dd-8c65-37751aff70a8', kind: 'note', title: 'Note', body: 'I like these gradients\nand more',
+  source: 'Note', tags: ['added'], color: '#fff', w: 10, h: 10, ...over,
+});
+const copy = (refs: Reference[], extra: BoardItem[] = []) =>
+  copySelectionText([...refs.map((r, i) => item(String(i), r.id)), ...extra], (id) => refs.find((r) => r.id === id), () => 'Mood');
 
 describe('copySelectionText', () => {
-  it('formats each selected reference and board, skipping missing references', () => {
-    expect(copySelectionText([item('1', 'r'), { ...item('2', ''), boardId: 'b' }, item('3', 'missing')], (id) => id === 'r' ? ref : undefined, () => 'Mood')).toBe('Idea\nDetails\nTags: type\nSource: Note\n\nBoard: Mood');
+  it('puts one short line per item: id, kind, label', () => {
+    const image = ref({ id: 'u-441c5ec7-0000-0000-0000-000000000000', kind: 'image', title: 'Rectangle 28', body: undefined, source: 'Upload' });
+    expect(copy([ref({}), image], [{ ...item('b', ''), boardId: 'board-1' }])).toBe(
+      [HEADER, 'u-fbe4ceaf note "I like these gradients"', 'u-441c5ec7 image "Rectangle 28"', 'board-1 board "Mood"'].join('\n'));
   });
-});
-
-it('does not require tags or a title to copy text', () => {
-  const untitled = { ...ref, title: '', tags: [] };
-  expect(copySelectionText([item('1', 'r')], () => untitled, () => undefined)).toBe('note\nDetails\nSource: Note');
+  it('uses the server id when the reference has one, and lists a repeated reference once', () => {
+    const saved = ref({ serverId: 'sv_123' });
+    expect(copy([saved], [item('again', saved.id)])).toBe(`${HEADER}\nsv_123 note "I like these gradients"`);
+  });
+  it('copies nothing when there is nothing to reference', () => {
+    expect(copySelectionText([item('1', 'missing')], () => undefined, () => undefined)).toBe('');
+  });
 });

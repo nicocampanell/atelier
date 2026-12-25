@@ -232,10 +232,10 @@ export function useAddActions(ctx: Ctx) {
     const r = addNote('', 'Untitled note');
     if (!r.ok) return;
     // Compact free-text footprint — notes use a card size; canvas text should not.
-    refsInternal.update(r.ref.id, { textStyle: 'medium', title: '', w: 160, h: 36, color: 'transparent' });
+    refsInternal.update(r.ref.id, { textStyle: 'medium', title: '', w: 160, h: 49, color: 'transparent' });
     const target = defaultTarget(at);
     if (target.type === 'board') pendingEdit.current = r.ref.id;
-    land([{ ...r.ref, textStyle: 'medium', title: '', w: 160, h: 36, color: 'transparent' }], target);
+    land([{ ...r.ref, textStyle: 'medium', title: '', w: 160, h: 49, color: 'transparent' }], target);
   }, [land, defaultTarget]);
 
   /** Delete references from the library (and every board), with a 6 s Undo before it is final. */

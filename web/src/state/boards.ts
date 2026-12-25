@@ -5,7 +5,8 @@ import { REFERENCES, SEED_LAYOUT } from '../data/references';
 import { LINK_SIZE, refsInternal, refsStore } from '../refs/store';
 import { useBackendStatus, refreshServerSaves } from '../refs/backend';
 import { ApiClientError, createProject, listProjects, getProjectBoard, putProjectBoard, renameProject, deleteProject, type ServerBoard, type ServerProject } from '../api/client';
-import { reducer as boardReducer, uid, type Board, type BoardAction } from './board';
+import { reducer as boardReducer, uid, useTextSync, type Board, type BoardAction } from './board';
+import { syncTextItems } from '../canvas/textBox';
 import { BOARD_TILE_H, BOARD_TILE_W, MAIN_ID, type BoardMeta, type BoardsStore, type PlacedItem } from './contracts';
 import { inkFromText, inkRefId, inkToText } from '../canvas/ink';
 
@@ -616,6 +617,13 @@ function resolveServerItem(item: ServerBoard['items'][number], byServerId: Retur
   if (refId) return { id: item.id, refId, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z };
 }
 
+/** The server has no text sizing, so a mapped item takes it from the local one. */
+export function keepTextFields(mapped: BoardItem, local: BoardItem | undefined): BoardItem {
+  if (local?.fontSize === undefined) return mapped;
+  const { fontSize, autoWidth, textAlign } = local;
+  return { ...mapped, fontSize, ...(autoWidth ? { autoWidth } : null), ...(textAlign ? { textAlign } : null) };
+}
+
 export function useBoards(): BoardsStore {
   const [state, dispatch] = useReducer(boardsReducer, undefined, () => loadBoards(browserStorage()));
   const backend = useBackendStatus();
@@ -802,7 +810,7 @@ export function useBoards(): BoardsStore {
             const unresolved: ServerBoard['items'] = [];
             for (const item of board.items) {
               const resolved = resolveServerItem(item, byServerId);
-              if (resolved) fromServer.push(resolved);
+              if (resolved) fromServer.push(keepTextFields(resolved, ref.current.items[localId]?.find((i) => i.id === resolved.id)));
               else if (item.saveId) unresolved.push(item);
             }
             if (unresolved.length) unresolvedItems.current.set(localId, unresolved);
@@ -869,6 +877,16 @@ export function useBoards(): BoardsStore {
     fit();
     return refsStore.subscribe(fit);
   }, [send]);
+
+  // Text boxes follow their content on every board. Sent as a merge: a fit is not an edit to upload.
+  useTextSync(state.items, (event) => {
+    const items: Record<string, BoardItem[]> = {};
+    for (const [boardId, list] of Object.entries(ref.current.items)) {
+      const next = syncTextItems(list, refsStore.get, event);
+      if (next !== list) items[boardId] = next;
+    }
+    if (Object.keys(items).length) send({ type: 'serverMerge', boards: [], items });
+  });
 
   // Closing an idle tab must not overwrite another tab's more recent work.
   const lastSaved = useRef(state);

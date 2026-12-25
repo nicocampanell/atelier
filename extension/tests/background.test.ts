@@ -20,7 +20,7 @@ describe("toolbar capture", () => {
     ] as never);
     await runTool({ id: 1, windowId: 1, url: "https://example.com", title: "Example" } as never, "page");
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: 1, allFrames: true } }));
-    expect(startCapture).toHaveBeenCalledWith(expect.objectContaining({ request: { kind: "text", text: "Selected in a frame" } }), expect.anything(), expect.any(Function));
+    expect(startCapture).toHaveBeenCalledWith(expect.objectContaining({ request: { kind: "text", text: "Selected in a frame" } }), expect.anything(), expect.any(Function), expect.anything());
     execute.mockRestore();
   });
 

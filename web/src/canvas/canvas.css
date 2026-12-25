@@ -3,9 +3,6 @@
   position: fixed;
   inset: 0;
   background-color: var(--canvas-bg);
-  background-image: radial-gradient(circle, var(--canvas-dot) 0.7px, transparent 1.15px);
-  background-size: var(--grid-step, 21px) var(--grid-step, 21px);
-  background-position: var(--grid-x, 0px) var(--grid-y, 0px);
   overflow: hidden;
   isolation: isolate;
   touch-action: none;
@@ -110,45 +107,25 @@
   box-shadow: none;
 }
 .block.is-lifted {
+  will-change: transform;
   cursor: grabbing;
 }
-/* Selection and focus live on the OUTER frame (::before), never on the inner card. */
-
-/* Quiet padded frame: a thin rounded boundary around the card's gutter. Unfilled, so the canvas
-   dots show through. Purely visual (no hit area). Selected: the outline turns accent blue. */
-.block::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--frame-radius);
-  border: 1px solid var(--frame-border);
-  pointer-events: none;
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
-}
-.block.is-selected::before {
-  border-color: var(--accent);
-}
-.block:focus-visible::before {
+/* The block box is the card itself: no invisible gutter, so docked neighbours never steal each other's clicks.
+   Selection is drawn by the overlay; only keyboard focus rings the block. */
+.block:focus-visible {
   box-shadow: var(--focus-ring);
+  border-radius: var(--card-radius);
 }
-/* Far out the idle frame disappears, but a selected or focused one stays at every zoom. */
-.block.is-lod:not(.is-selected):not(:focus-visible)::before {
-  content: none;
-}
-/* Ink and free text stay freestanding: no frame, so focus rings the box itself. */
-.block--ink::before,
-.block--text::before {
-  content: none;
-}
-.block--ink:focus-visible,
 .block--text:focus-visible {
-  box-shadow: var(--focus-ring);
-  border-radius: 4px;
+  border-radius: 10px;
+}
+.block--ink:focus-visible {
+  box-shadow: none; /* the line carries the ring, see tools.css */
 }
 
 .block__card {
   position: absolute;
-  inset: var(--frame-pad);
+  inset: 0;
   overflow: hidden;
   border-radius: var(--card-radius);
   background: var(--card-bg);
@@ -308,10 +285,10 @@
 /* Sub-board card: a stacked sheet peeks out below, a live preview above a name footer. */
 .block__stack {
   position: absolute;
-  top: calc(var(--frame-pad) + 6px);
-  bottom: calc(var(--frame-pad) - 6px);
-  left: calc(var(--frame-pad) + 8px);
-  right: calc(var(--frame-pad) + 8px);
+  top: 6px;
+  bottom: -6px;
+  left: 8px;
+  right: 8px;
   border-radius: var(--card-radius);
   background: var(--card-bg);
   border: 1px solid var(--card-border);
@@ -384,56 +361,55 @@
   .block--board.is-drop-received .block__card { animation: none; }
 }
 
-/* Corner handles: short, thick, rounded brackets hugging the outer frame's corners. The element is
-   an invisible, centred hit square on the corner (absolute, so tile geometry and drag are
-   untouched); the visible bracket is its ::after, following the frame's corner radius. */
-.block {
-  --handle-hit: 32px;
-  --handle-arm: 30px;
-  --handle-stroke: 3px;
-  --bracket-r: var(--frame-radius);
-}
-@media (pointer: coarse) {
-  .block { --handle-hit: 44px; }
-}
-/* Freestanding ink/text have no gutter: tighter corner. */
-.block--ink,
-.block--text {
-  --bracket-r: 6px;
-  --handle-arm: 18px;
-}
-.block__handle {
+/* ---------- Overlays ---------- */
+/* Group contours sit under the cards, selection chrome above them. All in world coordinates. */
+.group-outlines,
+.canvas-overlay__svg {
   position: absolute;
-  width: var(--handle-hit);
-  height: var(--handle-hit);
-  translate: -50% -50%;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.group-outline {
+  fill: none;
+  stroke: var(--outline-stroke);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+/* Above every card, whatever its z. The wrapper carries it because a cross-fade makes it a stacking context. */
+.overlay-layer {
+  position: relative;
+  z-index: 2147483000;
+}
+.canvas-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.corner-arcs {
+  fill: none;
+  stroke: var(--arc-stroke);
+  stroke-linecap: round;
+}
+.corner-arcs--hover {
+  opacity: 0.6;
+}
+/* Resize grips: invisible hit squares hanging off the selection's corners. */
+.selection-handle {
+  position: absolute;
+  padding: 0;
+  border: 0;
   background: transparent;
   touch-action: none;
 }
-.block__handle::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--handle-arm);
-  height: var(--handle-arm);
-  box-sizing: border-box;
-  border: 0 solid var(--accent);
-  border-radius: var(--bracket-r);
-  pointer-events: none;
-  /* Centre the stroke on the 1px frame line. */
-  margin: -1px 0 0 -1px;
-}
-.block__handle--tl { left: 0; top: 0; cursor: nwse-resize; }
-.block__handle--tr { left: 100%; top: 0; cursor: nesw-resize; }
-.block__handle--bl { left: 0; top: 100%; cursor: nesw-resize; }
-.block__handle--br { left: 100%; top: 100%; cursor: nwse-resize; }
-.block__handle--tl::after { border-width: var(--handle-stroke) 0 0 var(--handle-stroke); }
-.block__handle--tr::after { border-width: var(--handle-stroke) var(--handle-stroke) 0 0; translate: -100% 0; margin-left: 1px; }
-.block__handle--bl::after { border-width: 0 0 var(--handle-stroke) var(--handle-stroke); translate: 0 -100%; margin-top: 1px; }
-.block__handle--br::after { border-width: 0 var(--handle-stroke) var(--handle-stroke) 0; translate: -100% -100%; margin: 1px; }
-/* Handles soften while the block is being dragged so the lift stays calm. */
-.block.is-lifted .block__handle::after { opacity: 0.6; }
+.selection-handle--tl,
+.selection-handle--br { cursor: nwse-resize; }
+.selection-handle--tr,
+.selection-handle--bl { cursor: nesw-resize; }
+.selection-handle:focus-visible { outline: 2px solid var(--accent); border-radius: 30%; }
 
 /* Drag on empty canvas: selection box in frame px. */
 .marquee {
@@ -465,6 +441,9 @@
 .icon-btn:active {
   background: var(--chip-bg);
 }
+.icon-btn[aria-pressed='true'] {
+  background: var(--chip-bg-hover);
+}
 .icon-btn:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -487,7 +466,7 @@
 /* ---------- Search results bar (solid, not glass) ---------- */
 .results-bar {
   position: absolute;
-  top: 16px;
+  top: var(--header-h);
   left: 50%;
   translate: -50% 0;
   z-index: 3;
@@ -595,7 +574,6 @@
   .block__img,
   .block__caption,
   .block__visit,
-  .block::before,
   .canvas-frame {
     transition: none;
   }
@@ -639,22 +617,9 @@
 .block--text {
   --block-card-shadow: none;
 }
-.block--text.is-selected .block__free-text,
-.block--text.is-selected .note-edit--text {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-.block__free-text,
-.note-edit--text {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-  color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.2;
+
+/* The merging outlines shown while a tile is dragged near another. */
+.liquid-outline {
+  fill: var(--text);
+  opacity: 0.16;
 }

@@ -19,6 +19,7 @@ import { REF_DRAG_MIME, type Reference, type ReferenceKind } from '../types';
 import { useRecentSearches } from './useRecentSearches';
 import { useRecentlyViewed } from './useRecentlyViewed';
 import { runPilotSearch, stableMerge, warmSearch } from './pilotSearch';
+import { meaningfulText } from './meaningfulText';
 import './search.css';
 
 /** Tags with their counts, most used first. */
@@ -33,7 +34,7 @@ const SEARCH_TEXT = new WeakMap<Reference, string>();
 const haystack = (r: Reference) => {
   let text = SEARCH_TEXT.get(r);
   if (text === undefined) {
-    text = [r.title, r.tags.join(' '), r.source, r.url ?? '', r.body ?? '', r.thought ?? ''].join(' ').toLowerCase();
+    text = meaningfulText(r).join(' ').toLowerCase();
     SEARCH_TEXT.set(r, text);
   }
   return text;

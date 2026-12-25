@@ -1,5 +1,6 @@
 // Adapted from Pond (MIT) apps/extension/entrypoints/popup/app/index.tsx @ deb305e
 import { useCallback, useEffect, useState } from "react";
+import { browser } from "wxt/browser";
 import type { Project } from "../../../lib/types";
 import type { ExtensionSettings, SourceId } from "../../lib/contracts";
 import { apiFetch } from "../../utils/api";
@@ -143,6 +144,7 @@ function SignedIn({ settings, onChange }: { settings: ExtensionSettings; onChang
           </label>
         ))}
       </section>
+      <PickToggle />
       <button
         type="button"
         className="quiet"
@@ -152,5 +154,31 @@ function SignedIn({ settings, onChange }: { settings: ExtensionSettings; onChang
         Sign out
       </button>
     </>
+  );
+}
+
+/** Screenshots without a toolbar click need Chrome's all-sites permission, so it is off until asked for. */
+function PickToggle() {
+  const [on, setOn] = useState(false);
+  const all = { origins: ["<all_urls>"] };
+  useEffect(() => void browser.permissions.contains(all).then(setOn), []);
+  return (
+    <section>
+      <h2>Figma and Slack</h2>
+      <label className="option">
+        <input
+          type="checkbox"
+          data-testid="pick-permission"
+          checked={on}
+          onChange={(e) =>
+            void (e.target.checked ? browser.permissions.request(all) : browser.permissions.remove(all))
+              .then(() => browser.permissions.contains(all))
+              .then(setOn)
+          }
+        />
+        <span>Double-Option capture</span>
+      </label>
+      <p className="quiet">Tap Option twice, then click a frame or message. Chrome asks for screenshot access.</p>
+    </section>
   );
 }

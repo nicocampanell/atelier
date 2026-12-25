@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useReducer } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { BoardItem } from '../types';
 import { refsStore } from '../refs/store';
+import { TEXT_SIZES, fitTextItem, subscribeText, syncTextItems, type TextEvent } from '../canvas/textBox';
 
 const DUPLICATE_OFFSET = 24;
 
@@ -25,8 +26,44 @@ export type BoardAction =
   | { type: 'replace'; items: BoardItem[] }
   | { type: 'append'; items: BoardItem[] }
   | { type: 'front'; ids: string[] }
-  | { type: 'resize'; sizes: Record<string, Partial<Pick<BoardItem, 'x' | 'y' | 'w' | 'h'>>> }
+  | { type: 'resize'; sizes: Record<string, ItemPatch> }
+  | { type: 'text'; event?: TextEvent }
   | { type: 'select'; ids: string[]; additive: boolean };
+
+export type ItemPatch = Partial<Pick<BoardItem, 'x' | 'y' | 'w' | 'h' | 'fontSize' | 'autoWidth' | 'textAlign'>>;
+
+function patchItem(item: BoardItem, patch: ItemPatch | undefined): BoardItem {
+  if (!patch) return item;
+  const next = { ...item, ...patch };
+  // A width set from outside (resize, dock) is the person's: stop hugging.
+  if (item.autoWidth && patch.autoWidth === undefined && patch.w !== undefined && Math.abs(patch.w - item.w) > 0.5) delete next.autoWidth;
+  return next;
+}
+
+/** A new text box gets its own font size and a box that fits its content. */
+function newItem(item: Omit<BoardItem, 'z'>, z: number): BoardItem {
+  const ref = refsStore.get(item.refId);
+  if (!ref?.textStyle) return { ...item, z };
+  return fitTextItem({ ...item, z, fontSize: item.fontSize ?? TEXT_SIZES[ref.textStyle], ...(ref.body ? null : { autoWidth: true }) }, ref);
+}
+
+/** Runs `sync` whenever text boxes may no longer fit: items, references or fonts changed, or a text event. */
+export function useTextSync(items: unknown, sync: (event?: TextEvent) => void): void {
+  const latest = useRef(sync);
+  useEffect(() => {
+    latest.current = sync;
+  });
+  useEffect(() => latest.current(), [items]);
+  useEffect(() => {
+    const run = (event?: TextEvent) => latest.current(event);
+    const offText = subscribeText(run);
+    const offRefs = refsStore.subscribe(() => run());
+    return () => {
+      offText();
+      offRefs();
+    };
+  }, []);
+}
 
 const topZ = (items: BoardItem[]) => items.reduce((m, i) => Math.max(m, i.z), 0);
 
@@ -58,13 +95,17 @@ export function reducer(state: BoardState, action: BoardAction): BoardState {
   switch (action.type) {
     case 'add':
       return {
-        items: [...state.items, { ...action.item, z: topZ(state.items) + 1 }],
+        items: [...state.items, newItem(action.item, topZ(state.items) + 1)],
         selected: [action.item.id],
       };
     case 'replace':
       return { items: action.items, selected: [] };
     case 'resize':
-      return { ...state, items: state.items.map((i) => (action.sizes[i.id] ? { ...i, ...action.sizes[i.id] } : i)) };
+      return { ...state, items: state.items.map((i) => patchItem(i, action.sizes[i.id])) };
+    case 'text': {
+      const items = syncTextItems(state.items, refsStore.get, action.event);
+      return items === state.items ? state : { items, selected: state.selected.filter((id) => items.some((i) => i.id === id)) };
+    }
     case 'append': {
       let z = topZ(state.items);
       const added = [...action.items].sort((a, b) => a.z - b.z).map((i) => ({ ...i, z: ++z }));
@@ -129,7 +170,7 @@ export interface Board {
   add(refId: string, worldX: number, worldY: number): void;
   move(ids: string[], dx: number, dy: number): void;
   /** Set position and/or size per item id. */
-  resize(sizes: Record<string, Partial<Pick<BoardItem, 'x' | 'y' | 'w' | 'h'>>>): void;
+  resize(sizes: Record<string, ItemPatch>): void;
   remove(ids: string[]): void;
   duplicate(ids: string[]): void;
   bringToFront(ids: string[]): void;
@@ -149,6 +190,8 @@ function useItemsStore(): Board {
   const [state, dispatch] = useReducer(reducer, undefined, () => ({ items: [], selected: [] }));
 
   const selected = useMemo(() => new Set(state.selected), [state.selected]);
+
+  useTextSync(state.items, (event) => dispatch({ type: 'text', event }));
 
   const add = useCallback((refId: string, worldX: number, worldY: number) => {
     const ref = refsStore.get(refId);

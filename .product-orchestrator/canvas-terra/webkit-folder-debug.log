@@ -1,0 +1,9 @@
+{"run":0,"extraDelay":0,"ticks":[{"off":true,"opacity":"0.5875"}],"amber":74}
+{"run":0,"extraDelay":100,"ticks":[{"off":true,"opacity":"0"}],"amber":0}
+{"run":0,"extraDelay":250,"ticks":[{"off":true,"opacity":"0"}],"amber":0}
+{"run":1,"extraDelay":0,"ticks":[{"off":true,"opacity":"0.6125"}],"amber":74}
+{"run":1,"extraDelay":100,"ticks":[{"off":true,"opacity":"0"}],"amber":0}
+{"run":1,"extraDelay":250,"ticks":[{"off":true,"opacity":"0"}],"amber":0}
+{"run":2,"extraDelay":0,"ticks":[{"off":true,"opacity":"1"}],"amber":0}
+{"run":2,"extraDelay":100,"ticks":[{"off":true,"opacity":"0"}],"amber":0}
+{"run":2,"extraDelay":250,"ticks":[{"off":true,"opacity":"0"}],"amber":0}

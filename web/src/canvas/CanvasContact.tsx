@@ -1,36 +1,36 @@
-import { Liquid } from 'liquid-gooey';
-import type { Contact } from './snap';
+import { useId } from 'react';
+import { OUTLINE_PAD } from './geometry';
+import { bulgedOutline, outlinePath, type Group } from './outline';
 
-// Keep only the rim of Liquid's joined silhouette. The canvas and cards stay unfiltered.
-const outlineFilter = `
-  <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="soft"/>
-  <feColorMatrix in="soft" type="matrix"
-    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -7.8" result="joined"/>
-  <feComposite in="SourceGraphic" in2="joined" operator="atop" result="shape"/>
-  <feMorphology in="shape" operator="erode" radius="1.65" result="inside"/>
-  <feComposite in="shape" in2="inside" operator="out"/>
-`;
-
-export function CanvasContact({ contact }: { contact: Contact | null }) {
-  if (!contact) return null;
-  const { a, b } = contact;
-  const left = Math.min(a.x, b.x);
-  const top = Math.min(a.y, b.y);
-  const width = Math.max(a.x + a.w, b.x + b.w) - left;
-  const height = Math.max(a.y + a.h, b.y + b.h) - top;
+/** Blur then re-sharpen the alpha so near shapes run together, and keep only the rim. All in screen px. */
+function LiquidOutline({ boxes, zoom }: { boxes: Group['boxes']; zoom: number }) {
+  const id = useId();
+  const px = 1 / zoom;
+  const x = Math.min(...boxes.map(b => b.x)) - 2 * OUTLINE_PAD - 24 * px;
+  const y = Math.min(...boxes.map(b => b.y)) - 2 * OUTLINE_PAD - 24 * px;
+  const width = Math.max(...boxes.map(b => b.x + b.w)) + 2 * OUTLINE_PAD + 24 * px - x;
+  const height = Math.max(...boxes.map(b => b.y + b.h)) + 2 * OUTLINE_PAD + 24 * px - y;
   return (
-    <Liquid
-      data-gooey-pair=""
-      aria-hidden="true"
-      fill="var(--accent)"
-      filter={outlineFilter}
-      style={{ position: 'absolute', left, top, width, height, pointerEvents: 'none' }}
-    >
-      {[a, b].map((box, i) => (
-        <Liquid.Item key={i} style={{ position: 'absolute', left: box.x - left, top: box.y - top }}>
-          <div style={{ width: box.w, height: box.h, borderRadius: 'var(--frame-radius)' }} />
-        </Liquid.Item>
-      ))}
-    </Liquid>
+    <g className="liquid-outline">
+      <filter id={id} filterUnits="userSpaceOnUse" x={x} y={y} width={width} height={height} colorInterpolationFilters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation={4 * px} />
+        <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
+        <feMorphology in="goo" operator="erode" radius={px} result="inside" />
+        <feComposite in="goo" in2="inside" operator="out" />
+      </filter>
+      <g filter={`url(#${id})`}>
+        {boxes.map(b => <path key={b.id} d={bulgedOutline(b, boxes, 2 * OUTLINE_PAD + 24 * px)} />)}
+      </g>
+    </g>
+  );
+}
+
+export function CanvasContact({ groups, zoom }: { groups: readonly Group[]; zoom: number }) {
+  return (
+    <svg className="group-outlines" aria-hidden="true">
+      {groups.map(group => group.liquid
+        ? <LiquidOutline key={group.id} boxes={group.boxes} zoom={zoom} />
+        : <path key={group.id} className="group-outline" data-connected-group={group.id} d={outlinePath(group.boxes)} />)}
+    </svg>
   );
 }

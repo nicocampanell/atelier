@@ -123,14 +123,6 @@ function createCamera(
     raf = 0;
     const world = worldRef.current;
     if (world) world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.zoom})`;
-    const grid = frameRef.current?.style;
-    if (grid) {
-      // Keep every other dot at low zoom so the canvas doesn't turn into a dense texture.
-      const step = (cam.zoom < 0.5 ? 42 : 21) * cam.zoom;
-      grid.setProperty('--grid-step', `${step}px`);
-      grid.setProperty('--grid-x', `${cam.x - step / 2}px`);
-      grid.setProperty('--grid-y', `${cam.y - step / 2}px`);
-    }
     listeners.forEach((l) => l(cam));
   };
   const schedule = () => {
@@ -348,7 +340,7 @@ export function useCamera(
     // Bubble phase: a plain drag on empty canvas pans (unless claimed); a plain click clears selection.
     const onDownBubble = (e: PointerEvent) => {
       if (pan || e.button !== 0 || claimEmptyDrag.current?.()) return;
-      if ((e.target as HTMLElement).closest('[data-chrome],[data-block],[data-tile]')) return;
+      if ((e.target as HTMLElement).closest('[data-chrome],[data-block],[data-tile],[data-canvas-selection]')) return;
       startPan(e, true);
     };
 

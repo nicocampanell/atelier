@@ -1,22 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronDown, Hand, MousePointer2, Type } from 'lucide-react';
-import { ColorSwatch, usePopover } from './ColorSwatch';
-import { INK_STYLES, inkColor, MAX_SIZE, MIN_SIZE, strokePath, type InkStyle, type Pen } from './ink';
+import { Hand, MousePointer2, Type } from 'lucide-react';
+import { ColorSwatch } from './ColorSwatch';
+import { inkColor, MAX_SIZE, MIN_SIZE, type Pen } from './ink';
 import './tools.css';
 
 export type Tool = 'cursor' | 'hand' | 'draw' | 'text';
 
 /** Single-key shortcuts, by KeyboardEvent.code. */
 export const TOOL_KEYS: Record<string, Tool> = { KeyV: 'cursor', KeyH: 'hand', KeyD: 'draw', KeyT: 'text' };
-
-const STYLE_NAMES: Record<InkStyle, string> = { rough: 'Rough', smooth: 'Smooth', tapered: 'Tapered' };
-const SAMPLE = Array.from({ length: 48 }, (_, i) => [6 + i * 2.5, 10 + Math.sin(i / 7) * 1.5]).flat();
-
-const StrokeSample = ({ style }: { style: InkStyle }) => (
-  <svg className="stroke-sample" viewBox="0 0 130 20" aria-hidden="true">
-    <path d={strokePath(SAMPLE, { size: 6, style })} fill="currentColor" />
-  </svg>
-);
 
 /** The pencil stands in the bar and rises out of it in draw mode; its lead is the pen's color. */
 const Pencil = ({ color }: { color: string }) => (
@@ -46,7 +37,6 @@ const clampSize = (n: number) => Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.roun
 function PenPanel({ pen, onPen, closing }: { pen: Pen; onPen(pen: Pen): void; closing: boolean }) {
   const [text, setText] = useState(String(pen.size));
   useEffect(() => setText(String(pen.size)), [pen.size]);
-  const styles = usePopover();
   const commit = () => {
     const n = Number(text);
     if (text.trim() && Number.isFinite(n)) onPen({ ...pen, size: clampSize(n) });
@@ -80,31 +70,6 @@ function PenPanel({ pen, onPen, closing }: { pen: Pen; onPen(pen: Pen): void; cl
             onPointerUp={(e) => e.currentTarget.blur()} // give single-key shortcuts back
           />
         </div>
-      </div>
-      <div className="pop" ref={styles.root}>
-        <button type="button" className="pen-style" aria-label={`Stroke: ${STYLE_NAMES[pen.style]}`} title="Stroke" aria-expanded={styles.open} onClick={() => styles.setOpen(!styles.open)}>
-          <StrokeSample style={pen.style} />
-          <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
-        </button>
-        {styles.open && (
-          <div className="pop__panel pop__styles" role="group" aria-label="Strokes">
-            {INK_STYLES.map((style) => (
-              <button
-                key={style}
-                type="button"
-                className="pop__style"
-                aria-pressed={style === pen.style}
-                onClick={() => {
-                  onPen({ ...pen, style });
-                  styles.setOpen(false);
-                }}
-              >
-                <span>{STYLE_NAMES[style]}</span>
-                <StrokeSample style={style} />
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

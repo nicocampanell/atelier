@@ -4,14 +4,26 @@ import type { CaptureState } from "../../lib/contracts";
 export interface ToastItem {
   state: CaptureState;
   updatedAt: number;
+  /** Set while the dismiss animation runs. */
+  leaving?: boolean;
+}
+export interface Preview {
+  /** Draws the item into a canvas of the given size, filling it. */
+  draw?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  /** width / height of the item. */
+  aspect?: number;
+  text?: string;
+  from?: { x: number; y: number; w: number; h: number };
 }
 export interface OverlayState {
   toasts: ToastItem[];
-  region: boolean;
+  /** The region tool's hint while it is open. */
+  region: string | false;
+  previews: Record<string, Preview>;
   hidden: boolean;
 }
 
-let state: OverlayState = { toasts: [], region: false, hidden: false };
+let state: OverlayState = { toasts: [], region: false, hidden: false, previews: {} };
 const listeners = new Set<() => void>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -36,10 +48,23 @@ function lifetime(s: CaptureState): number | null {
   }
 }
 
+export const EXIT_MS = 200;
+
 export function dismiss(captureId: string) {
   clearTimeout(timers.get(captureId));
-  timers.delete(captureId);
-  set({ toasts: state.toasts.filter((t) => t.state.captureId !== captureId) });
+  set({ toasts: state.toasts.map((t) => (t.state.captureId === captureId ? { ...t, leaving: true } : t)) });
+  timers.set(captureId, setTimeout(() => {
+    timers.delete(captureId);
+    const { [captureId]: _gone, ...previews } = state.previews;
+    set({ toasts: state.toasts.filter((t) => t.state.captureId !== captureId), previews });
+  }, EXIT_MS));
+}
+
+/** The first look wins, except that pixels replace a placeholder that had none. */
+export function setPreview(captureId: string, preview: Preview) {
+  const current = state.previews[captureId];
+  if (current?.draw || (current && !preview.draw)) return;
+  set({ previews: { ...state.previews, [captureId]: { ...preview, from: preview.from ?? current?.from } } });
 }
 
 export function showState(update: CaptureState) {
@@ -63,5 +88,5 @@ export function showState(update: CaptureState) {
   }
 }
 
-export const setRegion = (region: boolean) => set({ region });
+export const setRegion = (region: string | false) => set({ region });
 export const setHidden = (hidden: boolean) => set({ hidden, region: hidden ? false : state.region });

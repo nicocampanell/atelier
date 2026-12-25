@@ -8,6 +8,7 @@ import { AtelierClient, loadConfig } from "./client.js";
 import { buildBoardBrief, combineBriefs, type BriefMode } from "./brief.js";
 import { listVisualTags } from "./tags.js";
 import { MAX_VIDEO_SAMPLES } from "./video.js";
+import { lookup } from "./library.js";
 
 const modeSchema = z.enum(["direction", "implement", "full"]).default("full");
 type InspectionContent = { type: "text"; text: string } | { type: "image"; mimeType: string; data: string };
@@ -170,6 +171,43 @@ export function createServer(client: AtelierClient) {
           { type: "text", text: JSON.stringify(metadata, null, 2) },
         ];
         if (image.status === "available") content.push({ type: "image", mimeType: image.mimeType, data: image.data });
+        return { content };
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_references",
+    {
+      description:
+        "Use this first when the user pastes 'Atelier references'. Pass every pasted id in one call; no searching needed. Returns each item's text, url and tags. Set images=true only if you need to see the pictures.",
+      inputSchema: {
+        ids: z.array(z.string().trim().min(1).max(200)).min(1).max(50).describe("Ids exactly as pasted"),
+        images: z.boolean().optional().describe("Also attach a thumbnail for each image or video"),
+      },
+    },
+    async ({ ids, images }) => {
+      try {
+        const library = await client.getLibrary();
+        const references = await Promise.all(ids.map(async (id) => {
+          const found = lookup(library, id);
+          if (!("error" in found) || id.startsWith("u-")) return found;
+          // Not in the desktop library: a save id from the hosted app.
+          return client.getSave(id).then(
+            (s) => ({ id: s.id, kind: s.kind, title: s.title, text: s.description ?? undefined, url: s.sourceUrl ?? undefined, tags: s.tags }),
+            () => found,
+          );
+        }));
+        const content: InspectionContent[] = [{ type: "text", text: JSON.stringify(references) }];
+        if (images) {
+          for (const ref of references) {
+            if (!("kind" in ref) || (ref.kind !== "image" && ref.kind !== "video")) continue;
+            const thumb = await client.getLibraryThumbnail(ref.id);
+            if (thumb) content.push({ type: "text", text: ref.id }, { type: "image", ...thumb });
+          }
+        }
         return { content };
       } catch (e) {
         return err(e);

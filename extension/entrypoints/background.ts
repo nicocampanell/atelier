@@ -4,7 +4,8 @@ import type { CaptureMessage, CaptureState, CaptureStateMessage } from "../lib/c
 import { SETTINGS_KEY } from "../lib/contracts";
 import { retryCapture, startCapture, type CaptureContext } from "../utils/pipeline";
 import { getSettings } from "../utils/settings";
-import type { BackgroundMessage, OverlayCommand } from "../utils/messages";
+import type { BackgroundMessage, OverlayCommand, PickMessage, PreviewMessage } from "../utils/messages";
+import { captureTab, cropToSelection, thumbnail, type CropRect } from "../utils/screenshot";
 
 const OVERLAY_SCRIPT = "/content-scripts/overlay.js";
 const MENU_PAGE = "atelier-save-page";
@@ -60,24 +61,45 @@ function flashBadge(tabId: number | undefined, state: CaptureState) {
 /** One chain per tab keeps states in order and stops two emits from both injecting the overlay. */
 const chains = new Map<number, Promise<void>>();
 
-function emit(update: CaptureState, ctx: CaptureContext) {
-  const message: CaptureStateMessage = { type: "atelier.capture-state", update };
-  const tabId = ctx.tabId;
-  if (tabId === undefined) return flashBadge(undefined, update);
+function queue(tabId: number, message: CaptureStateMessage | PreviewMessage, onMissed?: () => void) {
   const next = (chains.get(tabId) ?? Promise.resolve())
     .then(() => deliver(tabId, message))
     .then((shown) => {
-      if (!shown) flashBadge(tabId, update);
+      if (!shown) onMissed?.();
     })
     .catch(() => {});
   chains.set(tabId, next);
 }
 
+function emit(update: CaptureState, ctx: CaptureContext) {
+  const tabId = ctx.tabId;
+  if (tabId === undefined) return flashBadge(undefined, update);
+  queue(tabId, { type: "atelier.capture-state", update }, () => flashBadge(tabId, update));
+}
+
+function preview(ctx: CaptureContext, message: Omit<PreviewMessage, "type">) {
+  if (ctx.tabId !== undefined) queue(ctx.tabId, { type: "atelier.preview", ...message });
+}
+
 // ---------------------------------------------------------------- capture entry points
 
-async function capture(msg: CaptureMessage, ctx: CaptureContext) {
-  const started = await startCapture(msg, ctx, emit);
+type Look = { blob?: Blob; image?: string; from?: PreviewMessage["from"] };
+
+async function capture(msg: CaptureMessage, ctx: CaptureContext, look: Look = {}) {
+  const request = msg.request;
+  const started = await startCapture(msg, ctx, emit, {
+    blob: look.blob,
+    // Covers images the page doesn't show at this URL (e.g. a site hook's full-size original).
+    onBlob: (captureId, blob) => void thumbnail(blob).then((image) => image && preview(ctx, { captureId, image })),
+  });
   if (!started) return null;
+  const { captureId } = started.reply;
+  if (started.reply.state === "sending") {
+    if (look.image) preview(ctx, { captureId, image: look.image, from: look.from });
+    else if (request.kind === "image") preview(ctx, { captureId, mediaUrl: request.imageUrl });
+    else if (request.kind === "video") preview(ctx, { captureId, mediaUrl: request.videoUrl });
+    else if (request.kind === "text") preview(ctx, { captureId, text: request.text.trim().slice(0, 160) });
+  }
   // The first state is shown right away; later ones arrive through emit().
   emit(started.reply, ctx);
   void started.done.catch(() => {});
@@ -233,6 +255,10 @@ export default defineBackground(() => {
       void getSettings().then((s) => browser.tabs.create({ url: s.serverUrl }));
       return false;
     }
+    if (message?.type === "atelier.pick") {
+      void onPick(message, sender.tab);
+      return false;
+    }
     if (message?.type === "atelier.region-result") {
       void onRegionResult(message, sender.tab);
       return false;
@@ -248,11 +274,62 @@ export default defineBackground(() => {
 
 async function onRegionResult(message: Extract<BackgroundMessage, { type: "atelier.region-result" }>, tab?: Browser.tabs.Tab) {
   if (!tab || tab.id === undefined || !message.rect || !isWebUrl(tab.url)) return;
-  // Clear Atelier's own UI first so it is not in the pixels.
-  await sendToTab(tab.id, { type: "atelier.overlay", view: "clear" } satisfies OverlayCommand);
+  await saveShot(tab, { pageUrl: tab.url, title: tab.title, rect: message.rect }, { type: "menu" });
+}
+
+const SHOT_PERMISSION = "Turn on “Double-Option capture” in the Atelier popup, then try again.";
+
+/** Takes the screenshot before any of Atelier's UI returns, so the preview shows exactly the saved pixels. */
+async function saveShot(
+  tab: Browser.tabs.Tab,
+  shot: { pageUrl: string; title?: string; rect: CropRect },
+  origin: CaptureMessage["origin"],
+) {
+  const ctx = { tabId: tab.id, windowId: tab.windowId };
+  const { rect } = shot;
+  const msg: CaptureMessage = { type: "atelier.capture", request: { kind: "screenshot", ...shot }, origin };
+  if (!(await getSettings()).accessToken) return void (await capture(msg, ctx));
+  const blob = await takeShot(tab, rect);
+  if (!blob) return;
+  const image = (await thumbnail(blob)) ?? undefined;
+  await capture(msg, ctx, { blob, image, from: { x: rect.x, y: rect.y, w: rect.w, h: rect.h } });
+}
+
+/** Clears Atelier's own UI first so it is not in the pixels. Null after showing why it couldn't capture. */
+async function takeShot(tab: Browser.tabs.Tab, rect?: CropRect): Promise<Blob | null> {
+  const tabId = tab.id!;
+  await chains.get(tabId);
+  await sendToTab(tabId, { type: "atelier.overlay", view: "clear" } satisfies OverlayCommand);
   await new Promise((r) => setTimeout(r, 120));
-  await capture(
-    { type: "atelier.capture", request: { kind: "screenshot", pageUrl: tab.url, title: tab.title, rect: message.rect }, origin: { type: "menu" } },
-    { tabId: tab.id, windowId: tab.windowId },
-  );
+  try {
+    return await captureTab(tabId, tab.windowId, rect);
+  } catch (e) {
+    const raw = e instanceof Error ? e.message : "";
+    const message = /activeTab|all_urls/i.test(raw) ? SHOT_PERMISSION : raw || "Couldn't capture this tab.";
+    emit({ state: "failed", captureId: crypto.randomUUID(), message, retry: false }, { tabId, windowId: tab.windowId });
+    return null;
+  }
+}
+
+const PICK_HOSTS = { figma: /(^|\.)figma\.com$/, slack: /^app\.slack\.com$/ };
+
+async function onPick(message: PickMessage, tab?: Browser.tabs.Tab) {
+  if (!tab || tab.id === undefined || !isWebUrl(tab.url) || !PICK_HOSTS[message.site]?.test(new URL(tab.url).hostname)) return;
+  if (message.site === "slack") {
+    const pageUrl = isWebUrl(message.url) ? message.url : tab.url;
+    return saveShot(tab, { pageUrl, title: message.title.slice(0, 200), rect: message.rect }, { type: "shortcut" });
+  }
+  const ctx = { tabId: tab.id, windowId: tab.windowId };
+  // tab.url carries the selected layer's node-id, so the save links back to it.
+  const msg: CaptureMessage = { type: "atelier.capture", request: { kind: "screenshot", pageUrl: tab.url, title: tab.title }, origin: { type: "shortcut" } };
+  if (!(await getSettings()).accessToken) return void (await capture(msg, ctx));
+  const full = await takeShot(tab);
+  if (!full) return;
+  const found = await cropToSelection(full, message.point, message.dpr).catch(() => null);
+  if (!found) {
+    await deliver(tab.id, { type: "atelier.overlay", view: "region", hint: "Couldn't find the frame. Drag around it, or Esc to cancel." } satisfies OverlayCommand);
+    return;
+  }
+  const image = (await thumbnail(found.blob)) ?? undefined;
+  await capture(msg, ctx, { blob: found.blob, image, from: found.from });
 }

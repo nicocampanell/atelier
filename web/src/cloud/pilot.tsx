@@ -3,6 +3,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from '../auth/supabase';
 import { SignIn } from '../auth/SignIn';
 import { openLibrary } from './library';
+import { startExtensionInbox } from './extensionInbox';
 import '../index.css';
 
 const root = createRoot(document.getElementById('root')!);
@@ -49,18 +50,24 @@ async function start() {
     return;
   }
   localStorage.setItem(LAST_USER, userId);
+  let signingOut = false;
+  let stopCaptures = () => {};
   client.auth.onAuthStateChange((event, next) => {
     // Offline, the initial event has no session; that is not a sign-out.
     if (event === 'INITIAL_SESSION' && !next) return;
     if (event === 'SIGNED_OUT') localStorage.removeItem(LAST_USER);
-    if (next?.user.id !== userId) location.reload();
+    if (next?.user.id !== userId) {
+      signingOut = true;
+      stopCaptures();
+      location.reload();
+    }
   });
-  let signingOut = false;
   root.render(<p role="status">Opening library…</p>);
   await openLibrary(client, userId, report);
   window.atelierSearch = {
     async signOut() {
       signingOut = true; // Stops the indexer from rebuilding what is about to be deleted.
+      stopCaptures();
       await clearSearch(userId);
       await client.auth.signOut({ scope: 'local' }).catch(() => {});
       location.reload();
@@ -78,6 +85,14 @@ async function start() {
   root.render(<App />);
   const { startIndex } = await import('../search/desktopIndex');
   startIndex();
+  const { startNativeCapture } = await import('./nativeCapture');
+  if (signingOut) return;
+  const stopNative = startNativeCapture(userId, report);
+  const stopInbox = startExtensionInbox();
+  stopCaptures = () => {
+    stopNative();
+    stopInbox();
+  };
 }
 void start().catch(() => root.render(<div className="dlg-scrim"><div className="dlg" role="alert">
   <p>Couldn’t open your library. Check your connection and try again.</p>

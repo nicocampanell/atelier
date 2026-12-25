@@ -1,0 +1,16 @@
+{
+  "snapshot": "d003e60f9bada9d031951f4be094ea30ac5f947fce0a9ac0dcd533b0113b121f",
+  "reviewer": "/root/browser",
+  "checks": {
+    "chromium": {
+      "status": "pass",
+      "evidence": ".product-orchestrator/canvas-terra/chromium-final.log",
+      "sha256": "917fe276f5d52ad9c15a414ffeb002f9b0f74010e84d6efd768b621a46650f15"
+    },
+    "webkit": {
+      "status": "fail",
+      "evidence": ".product-orchestrator/canvas-terra/webkit-final.log",
+      "sha256": "fecceebfb9c80d8f5f1b2c7befcbad83594c03594533b83a28f0b286a6d5d5ab"
+    }
+  }
+}

@@ -184,7 +184,8 @@ const PEN_KEY = 'atelier.pen.v1';
 
 export function loadPen(): Pen {
   try {
-    return parsePen(JSON.parse(localStorage.getItem(PEN_KEY) ?? 'null')) ?? DEFAULT_PEN;
+    const saved = parsePen(JSON.parse(localStorage.getItem(PEN_KEY) ?? 'null'));
+    return saved ? { ...saved, style: 'rough' } : DEFAULT_PEN;
   } catch {
     return DEFAULT_PEN;
   }

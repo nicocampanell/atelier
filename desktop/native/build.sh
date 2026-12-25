@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 task_tmp=$(mktemp -d "${TMPDIR:-/tmp}/atelier-native-build.XXXXXX")
 trap 'rm -rf "$task_tmp"' EXIT HUP INT TERM
 cp AtelierCapture.swift "$task_tmp/main.swift"
-swiftc -O SelectionResolver.swift "$task_tmp/main.swift" -o atelier-capture
+swiftc -O SelectionResolver.swift OptionTap.swift "$task_tmp/main.swift" -o atelier-capture
 ./atelier-capture --self-test
 node_headers=${NODE_INCLUDE_DIR:-/usr/local/include/node}
 if [ ! -f "$node_headers/node_api.h" ]; then

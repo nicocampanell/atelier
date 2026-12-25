@@ -64,6 +64,12 @@ export interface BoardItem {
   w: number;
   h: number;
   z: number;
+  /** Freestanding text only: world px, independent of the box width (see canvas/textBox.ts). */
+  fontSize?: number;
+  /** Freestanding text only: the width still hugs the content (no width was given to it). */
+  autoWidth?: boolean;
+  /** Freestanding text; unset renders left, and docking may centre a short caption. */
+  textAlign?: 'left' | 'center';
 }
 
 /** React Flow semantics: world (wx, wy) draws at (wx*zoom + x, wy*zoom + y) px from the canvas root. */

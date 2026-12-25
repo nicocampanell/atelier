@@ -41,6 +41,7 @@ interface Pending {
   originalToken: string;
   /** Keep captured bytes so Retry resends the same file. */
   blob?: Blob;
+  onBlob?: (captureId: string, blob: Blob) => void;
 }
 
 const recent = new Map<string, number>();
@@ -74,6 +75,7 @@ export async function startCapture(
   msg: CaptureMessage,
   ctx: CaptureContext,
   emit: Emit,
+  visual: { blob?: Blob; onBlob?: Pending["onBlob"] } = {},
 ): Promise<{ reply: CaptureReply; done: Promise<void> } | null> {
   const settings = await getSettings();
   if (msg.origin.type === "hook" && settings.hooks[msg.origin.source] === false) return null;
@@ -96,6 +98,7 @@ export async function startCapture(
     ctx,
     destination: { serverUrl: settings.serverUrl, email: settings.email, projectId: settings.projectId },
     originalToken: settings.accessToken,
+    ...visual,
   };
   pending.set(captureId, p);
   return { reply: { state: "sending", captureId }, done: run(p, emit) };
@@ -210,6 +213,7 @@ async function send(settings: ExtensionSettings, p: Pending): Promise<Envelope<S
     const blob = p.blob ?? (await fetchImage(r.imageUrl));
     if (blob) {
       p.blob = blob;
+      p.onBlob?.(p.captureId, blob);
       return post(settings, p, undefined, uploadForm(settings, blob, `image.${extFor(blob.type)}`, r.imageUrl, r.title));
     }
     // Bytes unreachable (CORS, hotlink protection): keep the link instead.

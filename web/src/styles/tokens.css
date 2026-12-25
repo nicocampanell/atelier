@@ -11,13 +11,14 @@
   --header-h: 80px;      /* floating top bar: view toggle + search over the full-bleed canvas */
   --canvas-inset: 20px;  /* chrome margin (header padding, bottom bars) */
   --canvas-radius: 0px;
-  --canvas-dot: rgba(42, 39, 34, 0.16);
 
   /* Block container frame (reference: content sits in a pale outlined frame) */
-  --frame-bg: rgba(255, 255, 255, 0.28);
   --frame-border: rgba(20, 18, 14, 0.07);
   --frame-radius: 24px;
-  --frame-pad: 14px;
+
+  /* Canvas chrome */
+  --outline-stroke: rgba(20, 18, 14, 0.16);
+  --arc-stroke: rgba(60, 60, 67, 0.6);
 
   /* Search (solid, reference-style; not glass) */
   --search-bg: #efefee;
@@ -78,8 +79,9 @@
 }
 
 :root[data-theme='dark'] {
-  --frame-bg: rgba(255, 255, 255, 0.02);
   --frame-border: rgba(255, 255, 255, 0.07);
+  --outline-stroke: rgba(255, 255, 255, 0.16);
+  --arc-stroke: rgba(235, 235, 245, 0.6);
   --search-bg: #1f1f1d;
   --search-bg-hover: #262624;
   --search-open-bg: #1f1f1d;
@@ -89,7 +91,6 @@
   --canvas-bg: #161614;
   --canvas-border: rgba(255, 255, 255, 0.07);
   --canvas-shadow: 0 0 0 0 transparent;
-  --canvas-dot: rgba(233, 229, 220, 0.19);
   --text: #f1eee8;
   --text-2: #b0aba2;
   --text-3: #7d7870;

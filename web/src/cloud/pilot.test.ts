@@ -12,6 +12,8 @@ vi.mock('../auth/supabase', () => ({ supabase: { auth: {
   signOut: mocks.signOut,
   onAuthStateChange: (fn: (event: string, session: unknown) => void) => { mocks.listener = fn; },
 } } }));
+vi.mock('./extensionInbox', () => ({ startExtensionInbox: () => () => {} }));
+vi.mock('./nativeCapture', () => ({ startNativeCapture: () => () => {} }));
 vi.mock('./library', () => ({ openLibrary: mocks.openLibrary }));
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
 vi.mock('../App', () => ({ default: () => null }));

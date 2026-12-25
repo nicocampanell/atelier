@@ -1,6 +1,7 @@
 import { getCloudMedia } from '../refs/cloudMedia';
 import { refsStore } from '../refs/store';
 import { blobStore } from '../refs/idb';
+import { meaningfulText } from './meaningfulText';
 import type { Reference } from '../types';
 
 // Original files are immutable for a reference ID. Note edits only invalidate text.
@@ -11,7 +12,7 @@ export function startIndex() {
   let pending = false;
   async function index(ref: Reference) {
     const { id, kind } = ref;
-    let text = [ref.title, ref.body, ref.thought, ref.source, ref.url, ...ref.tags].filter(Boolean).join('\n').slice(0,8192);
+    let text = meaningfulText(ref).join('\n').slice(0,8192);
     // The pilot's Rust bridge rejects a request holding half a surrogate pair (the cut above can
     // make one). U+FFFD is what Node hashed and embedded for it, so stored vectors stay valid.
     if (window.atelierSearch) text = text.replace(/\p{Surrogate}/gu, '\uFFFD');

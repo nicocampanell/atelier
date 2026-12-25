@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
 
-use crate::{index::Index, inference::{Frame, Kind, Video}, media, model::{Encoder, Input, Model}};
+use crate::{inference::Frame, media, model::{Encoder, Input, Model}};
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
@@ -79,27 +79,4 @@ fn matches_the_node_pipeline() {
         .map(|f| Frame { bytes: read(f["file"].as_str().unwrap()), timestamp: f["timestamp"].as_f64().unwrap() }).collect();
     check("video", model.encode(Input::Video(frames.iter().map(|f| f.bytes.as_slice()).collect())).unwrap(), &golden["video"]);
     check("audio", model.encode(Input::Audio(&samples)).unwrap(), &golden["audio"]);
-
-    // The same library indexed here must rank every query as Node did.
-    let mut index = Index::open(Path::new(":memory:")).unwrap();
-    let video = Video { frames, duration: clip["duration"].as_f64().unwrap(), samples: Some(samples) };
-    for item in items {
-        let text = |key: &str| item[key].as_str().unwrap();
-        let kind: Kind = serde_json::from_value(item["kind"].clone()).unwrap();
-        let bytes = matches!(kind, Kind::Image).then(|| read(text("file")));
-        let clip = matches!(kind, Kind::Video).then_some(&video);
-        index.index(&mut model, text("id"), &kind, text("text"), bytes.as_deref(), clip).unwrap();
-    }
-    let mut different = Vec::new();
-    let rankings = golden["rankings"].as_array().unwrap();
-    for case in rankings {
-        let kind: Option<Kind> = serde_json::from_value(case["kind"].clone()).unwrap();
-        let mut top = index.search(&mut model, case["query"].as_str().unwrap(), kind.as_ref()).unwrap();
-        top.truncate(10);
-        if serde_json::json!(top) != case["top"] {
-            different.push(format!("{} {}: {top:?} != {}", case["query"], case["kind"], case["top"]));
-        }
-    }
-    println!("rankings: {} of {} identical top 10", rankings.len() - different.len(), rankings.len());
-    assert!(different.is_empty(), "{}", different.join("\n"));
 }

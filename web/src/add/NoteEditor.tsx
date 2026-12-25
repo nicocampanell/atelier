@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import type { Reference } from '../types';
-import { updateNote } from '../refs/actions';
+import { removeRef, updateNote } from '../refs/actions';
+import { emitTextEvent } from '../canvas/textBox';
 import './add.css';
 
 /**
  * Inline editor drawn on a note block: a title input and a body textarea. The note is saved
  * when focus leaves the editor (blur), including after Escape.
+ * Freestanding text is only a textarea laid out like its display: it saves as you type, so the
+ * box follows, and is removed if committed empty.
  */
-export function NoteEditor({ reference: r, onDone }: { reference: Reference; onDone(): void }) {
+export function NoteEditor({ reference: r, itemId, fontSize, textAlign, onDone }: { reference: Reference; itemId?: string; fontSize?: number; textAlign?: 'left' | 'center'; onDone(): void }) {
   const [title, setTitle] = useState(r.title === 'Untitled note' ? '' : r.title);
   const [body, setBody] = useState(r.body ?? '');
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const originalBody = useRef(r.body);
   const done = useRef(false);
 
   useEffect(() => {
@@ -27,8 +31,20 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
     // Read the live DOM values so a blur that lands before React re-renders never loses text.
     const t = titleRef.current?.value ?? title;
     const b = bodyRef.current?.value ?? body;
+    // Duplicates share a library reference. Clearing an existing placement must
+    // leave the original text available to other boards and to undo.
+    if (r.textStyle && !b.trim() && itemId && originalBody.current?.trim()) {
+      updateNote(r.id, { body: originalBody.current });
+      onDone();
+      emitTextEvent({ type: 'remove', refId: r.id, itemId });
+      return;
+    }
     updateNote(r.id, { title: t.trim(), body: b.trim() });
     onDone();
+    if (r.textStyle && !b.trim()) {
+      emitTextEvent({ type: 'remove', refId: r.id });
+      removeRef(r.id)?.commit();
+    }
   };
 
   const onBlur = (e: FocusEvent) => {
@@ -63,11 +79,17 @@ export function NoteEditor({ reference: r, onDone }: { reference: Reference; onD
       />}
       <textarea
         ref={bodyRef}
-        className="note-edit__body"
+        className={r.textStyle ? 'text-box note-edit__body' : 'note-edit__body'}
+        style={r.textStyle ? { fontSize, textAlign } : undefined}
         value={body}
-        placeholder="Write something…"
+        placeholder={r.textStyle ? 'Text' : 'Write something…'}
         aria-label="Note text"
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => {
+          setBody(e.target.value);
+          if (r.textStyle) updateNote(r.id, { body: e.target.value });
+        }}
+        // The box grows a frame after the text does; never leave the textarea scrolled.
+        onScroll={r.textStyle ? (e) => { e.currentTarget.scrollTop = 0; } : undefined}
       />
     </div>
   );

@@ -1,0 +1,1 @@
+{"criteria_revision":"r2","required":["chromium","webkit"],"inputs":["web/src","web/package.json","web/vite.config.ts",".product-orchestrator/canvas-terra/criteria.md"]}
