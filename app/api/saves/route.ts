@@ -4,7 +4,7 @@ import { SafeFetchError, assertPublicHttpUrl } from "@/lib/fetch-safe";
 import { ApiError, fail, handle, ok } from "@/lib/http";
 import { scheduleProcessSave } from "@/lib/jobs";
 import { assertProject } from "@/lib/projects";
-import { IdempotentReplay, createNoteSave, createUploadSave, createUrlSave, findIdempotent, listSaves, type CreateCtx } from "@/lib/saves";
+import { IdempotentReplay, createNoteSave, createUploadSave, createUrlSave, findIdempotent, getSaves, listSaves, type CreateCtx } from "@/lib/saves";
 import type { SaveCreated } from "@/lib/types";
 import { after } from "next/server";
 
@@ -13,12 +13,21 @@ export const dynamic = "force-dynamic";
 
 // Multipart framing adds a little on top of the file itself.
 const BODY_SLACK = 1024 * 1024;
+const SAVE_ID = /^[\w-]{1,64}$/;
 
 export async function GET(req: Request) {
   return handle(async () => {
     const userId = await requireUser(req);
     if (typeof userId !== "string") return userId;
     const sp = new URL(req.url).searchParams;
+    const rawIds = sp.get("ids");
+    if (rawIds !== null) {
+      const ids = rawIds.split(",");
+      if (ids.length > 100 || !ids.every((id) => SAVE_ID.test(id))) {
+        throw new ApiError(400, "bad_request", "ids must be up to 100 comma-separated save ids.");
+      }
+      return ok({ saves: await getSaves(userId, ids), next: null, byIds: true });
+    }
     const sourceUrl = sp.get("sourceUrl");
     if (sourceUrl !== null) {
       if (sourceUrl.length > 2048 || !URL.canParse(sourceUrl) || !/^https?:\/\//i.test(sourceUrl)) {

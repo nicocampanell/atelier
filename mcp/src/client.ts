@@ -236,13 +236,22 @@ export class AtelierClient {
 
   async getSaves(ids: string[]): Promise<Map<string, Save>> {
     const out = new Map<string, Save>();
-    await pooled(ids, async (id) => {
-      try {
-        out.set(id, await this.getSave(id));
-      } catch {
-        // missing/deleted save — board GET already drops some; skip quietly
+    for (let start = 0; start < ids.length; start += 100) {
+      const chunk = ids.slice(start, start + 100);
+      // Older deployments ignore `ids` and do not set `byIds`; a failed batch is read one by one too.
+      const batch = await this.api<{ saves: Save[]; byIds?: boolean }>(`/api/saves?ids=${chunk.map(encodeURIComponent).join(",")}`).catch(() => null);
+      if (batch?.byIds) {
+        for (const save of batch.saves) out.set(save.id, save);
+        continue;
       }
-    });
+      await pooled(chunk, async (id) => {
+        try {
+          out.set(id, await this.getSave(id));
+        } catch {
+          // missing/deleted save — board GET already drops some; skip quietly
+        }
+      });
+    }
     return out;
   }
 

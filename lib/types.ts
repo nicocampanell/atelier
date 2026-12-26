@@ -122,6 +122,7 @@ export type ApiResult<T> =
  * DELETE /api/saves/:id                   -> ApiResult<{ id: string }>
  * POST   /api/saves/:id/retry             -> ApiResult<Save>
  * GET    /api/assets/:id                  -> raw file (authenticated via Authorization header only)
+ * GET    /api/saves?ids=a,b,c         -> ApiResult<{ saves, next: null, byIds: true }>  (up to 100)
  * GET    /api/search?q=&kinds=            -> ApiResult<SearchResponse>
  * GET    /api/board                       -> ApiResult<Board>   (the default project's board; kept for compatibility)
  * PUT    /api/board   Board               -> ApiResult<Board>
