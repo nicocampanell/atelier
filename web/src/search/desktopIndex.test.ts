@@ -30,14 +30,14 @@ it('keeps video notes searchable after decoder failure and retries the missing m
 
 it('sends the pilot no half surrogate pairs, which its bridge rejects', async () => {
   const ref = {...REFERENCES[0], id:'u-emoji', userAdded:true, status:'ready' as const, kind:'note' as const, title:'x'.repeat(8191) + '😀'};
-  const embed = vi.fn().mockResolvedValue([]);
+  const embed = vi.fn(async (input: {op:string; text?:string; items?:{text:string}[]}) => input.op === 'stale' ? [ref.id] : []);
   vi.stubGlobal('atelierSearch', {embed, onRetryIndex: vi.fn()});
   vi.spyOn(refsStore,'getSnapshot').mockReturnValue({list:[ref],byId:{[ref.id]:ref}});
   vi.spyOn(refsStore,'subscribe').mockReturnValue(()=>{});
   startIndex();
   await vi.waitFor(()=>expect(embed).toHaveBeenCalledWith(expect.objectContaining({op:'index'})));
-  const sent = embed.mock.calls.find(([input])=>input.op==='index')![0].text;
-  expect(sent).toBe('x'.repeat(8191) + '\uFFFD');
+  const sent = embed.mock.calls.map(([input])=>input.text ?? input.items?.[0].text).filter(Boolean);
+  expect(sent).toEqual(Array(2).fill('x'.repeat(8191) + '\uFFFD'));
 });
 
 it('sends the pilot no media for what its index already holds', async () => {
