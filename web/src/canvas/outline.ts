@@ -29,10 +29,16 @@ export function connectedGroups(boxes: TileBox[], moving?: ReadonlySet<string>, 
     while (i !== parents[i]) i = parents[i] = parents[parents[i]];
     return i;
   };
-  for (let i = 0; i < members.length; i++) {
-    for (let j = i + 1; j < members.length; j++) {
-      const a = members[i], b = members[j];
-      if (a.folder || b.folder) continue;
+  // Sweep left to right: only cards that start within reach of this one's right edge can join it.
+  // Grouping runs on every drag step, so comparing all pairs stalls large boards.
+  const reach = Math.max(MAX_GAP, 2 * OUTLINE_PAD + 24 / zoom);
+  const byX = parents.slice().sort((i, j) => members[i].x - members[j].x);
+  for (let k = 0; k < byX.length; k++) {
+    const i = byX[k], a = members[i];
+    if (a.folder) continue;
+    for (let l = k + 1; l < byX.length && members[byX[l]].x <= a.x + a.w + reach; l++) {
+      const j = byX[l], b = members[j];
+      if (b.folder) continue;
       // Share a filter before the silhouettes touch. Liquid owns the actual merge distance.
       if (moving && moving.has(a.id) !== moving.has(b.id) &&
         overlap(a.x, a.w, b.x, b.w) > -2 * OUTLINE_PAD - 24 / zoom &&
