@@ -34,6 +34,15 @@ export async function commit(client: SupabaseClient, uid: string, revision: stri
   return next;
 }
 
+/** Deep equality of stored records, ignoring key order: the cloud's JSON column reorders keys. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(k => Object.hasOwn(b, k) && same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
 export async function openLibrary(client: SupabaseClient, uid: string, report: (message: string) => void) {
   setAccount(uid);
   configureMedia(client, uid);
@@ -75,7 +84,10 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
     }
     if (!dirty && data && saved) {
       const ids = new Set(saved.refs.map(r => r.id));
-      if (!await blobStore.metaWrite(saved.refs, cached.filter(r => !ids.has(r.id)).map(r => r.id))) throw new Error('Restore failed');
+      // Rewriting records that have not changed takes WebKit half a minute at 5000 of them.
+      const held = new Map(cached.map(r => [r.id, r]));
+      const changed = saved.refs.filter(r => !same(r, held.get(r.id)));
+      if (!await blobStore.metaWrite(changed, cached.filter(r => !ids.has(r.id)).map(r => r.id))) throw new Error('Restore failed');
       for (const [key, value] of [[boards, saved.boards], [seen, saved.seen]] as const) {
         if (value === null) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
