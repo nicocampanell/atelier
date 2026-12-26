@@ -4,10 +4,12 @@ use std::{collections::{HashMap, HashSet, VecDeque}, path::Path, sync::LazyLock,
 use rusqlite::{params, Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 
-use crate::{inference::{Kind, Video}, model::{js_space, Encoder, Input, DIMENSIONS}, Res};
+use crate::{inference::{Item, Kind, Video}, model::{js_space, Encoder, Input, DIMENSIONS}, Res};
 
 /// Part of every vector's hash. Changing it re-embeds the whole library.
 const VERSION: &str = "eg2-daa72c51-q4-768-v1";
+/// The `VERSION` of databases written before they recorded it.
+const UNSTAMPED: &str = "eg2-daa72c51-q4-768-v1";
 /// Meaning matches stay if their excess over the minimum is within this much of the best one's.
 const MARGIN: f32 = 0.04;
 /// The mean embedding of queries about nothing in particular (desktop/bench/search-background.mjs).
@@ -67,6 +69,21 @@ fn id_order(id: &str) -> (Vec<(u8, u8)>, Vec<bool>) {
     (primary, id.bytes().map(|b| b.is_ascii_uppercase()).collect())
 }
 
+fn hash_of(parts: &[&[u8]]) -> String {
+    let mut digest = Sha256::new();
+    digest.update(VERSION);
+    for part in parts {
+        digest.update(part);
+    }
+    digest.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A version as `PRAGMA user_version` can hold it.
+fn stamp(version: &str) -> i32 {
+    let digest = Sha256::digest(version);
+    i32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]])
+}
+
 /// Keyword matches only. Never touches the model.
 fn literal(db: &Connection, query: &str, kind: Option<&str>) -> Res<Vec<String>> {
     static WORD: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[\p{L}\p{N}]+").expect("pattern"));
@@ -124,7 +141,16 @@ impl Index {
             CREATE TABLE IF NOT EXISTS refs(id TEXT PRIMARY KEY,kind TEXT,body TEXT);
             CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(id UNINDEXED,body);
             CREATE TABLE IF NOT EXISTS vectors(id TEXT REFERENCES refs(id) ON DELETE CASCADE,
-              channel TEXT,hash TEXT,data BLOB,PRIMARY KEY(id,channel));").map_err(err)?;
+              channel TEXT,hash TEXT,data BLOB,PRIMARY KEY(id,channel));
+            CREATE TABLE IF NOT EXISTS partial(id TEXT PRIMARY KEY REFERENCES refs(id) ON DELETE CASCADE);").map_err(err)?;
+        // `stale` trusts stored media vectors without seeing the media, so another model's must go.
+        let stored: i32 = db.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(err)?;
+        if stored != stamp(VERSION) {
+            if stored != 0 || VERSION != UNSTAMPED {
+                db.execute("DELETE FROM vectors", []).map_err(err)?;
+            }
+            db.pragma_update(None, "user_version", stamp(VERSION)).map_err(err)?;
+        }
         let background = BACKGROUND.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         Ok(Self { db, matrix: None, queries: VecDeque::new(), background })
     }
@@ -135,12 +161,7 @@ impl Index {
 
     /// Embeds only what changed, judged by the hash of the inputs.
     fn store(&self, model: &mut dyn Encoder, id: &str, channel: &str, parts: &[&[u8]], input: Input) -> Res<()> {
-        let mut digest = Sha256::new();
-        digest.update(VERSION);
-        for part in parts {
-            digest.update(part);
-        }
-        let hash: String = digest.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let hash = hash_of(parts);
         let current = self.db.query_row("SELECT 1 FROM vectors WHERE id=?1 AND channel=?2 AND hash=?3", [id, channel, &hash], |_| Ok(()));
         if current.is_ok() {
             return Ok(());
@@ -177,6 +198,8 @@ impl Index {
             if video.frames.windows(2).any(|pair| pair[1].timestamp <= pair[0].timestamp) || video.frames.iter().any(|f| f.bytes.is_empty()) {
                 return Err("invalid video".into());
             }
+            // Two vectors make a video. Marked until both are in, in case the app dies between them.
+            self.db.execute("INSERT OR IGNORE INTO partial VALUES(?1)", [id]).map_err(err)?;
             self.store(model, id, "media", &parts, Input::Video(video.frames.iter().map(|f| f.bytes.as_slice()).collect()))?;
             match video.samples.as_deref().filter(|s| !s.is_empty()) {
                 Some(samples) => {
@@ -185,8 +208,28 @@ impl Index {
                 }
                 None => self.drop_vector(id, "audio")?,
             }
+            self.db.execute("DELETE FROM partial WHERE id=?1", [id]).map_err(err)?;
         }
         Ok(())
+    }
+
+    /// The items `index` still has work for, judged without their media: files never change for an
+    /// ID, so a stored media vector is current. Everything is read from the database, so a deleted
+    /// index, another account's or a half-finished item all answer correctly.
+    pub fn stale(&self, items: &[Item]) -> Res<Vec<String>> {
+        let mut current = self.db.prepare("SELECT 1 FROM refs r WHERE id=?1 AND kind=?2 AND body=?3
+            AND (SELECT hash FROM vectors WHERE id=r.id AND channel='text') IS ?4
+            AND (?5=0 OR EXISTS(SELECT 1 FROM vectors WHERE id=r.id AND channel='media'))
+            AND NOT EXISTS(SELECT 1 FROM partial WHERE id=r.id)").map_err(err)?;
+        let mut stale = Vec::new();
+        for Item { id, kind, text } in items {
+            let hash = (!text.chars().all(js_space)).then(|| hash_of(&[text.as_bytes()]));
+            let media = matches!(kind, Kind::Image | Kind::Video);
+            if !current.exists(params![id, kind_name(kind), text, hash, media]).map_err(err)? {
+                stale.push(id.clone());
+            }
+        }
+        Ok(stale)
     }
 
     pub fn reconcile(&mut self, ids: &[String]) -> Res<()> {
@@ -412,6 +455,63 @@ mod tests {
         assert_eq!(index.search(&mut model, "birds", None).unwrap(), ["u-video"]);
         index.index(&mut model, "u-video", &Kind::Video, "waterfall", None, Some(&video(None))).unwrap();
         assert!(index.search(&mut model, "birds", None).unwrap().is_empty());
+    }
+
+    fn stale_of(index: &Index, kind: Kind, text: &str) -> bool {
+        !index.stale(&[Item { id: "u-1".into(), kind, text: text.into() }]).unwrap().is_empty()
+    }
+
+    #[test]
+    fn only_missing_changed_or_half_indexed_items_are_stale() {
+        let (mut index, mut model) = (open(), by_content());
+        assert!(stale_of(&index, Kind::Image, "a"));
+        // The note went in without its picture.
+        index.index(&mut model, "u-1", &Kind::Image, "a", None, None).unwrap();
+        assert!(stale_of(&index, Kind::Image, "a"));
+        index.index(&mut model, "u-1", &Kind::Image, "a", Some(&[1]), None).unwrap();
+        assert!(!stale_of(&index, Kind::Image, "a"));
+        assert!(stale_of(&index, Kind::Image, "b") && stale_of(&index, Kind::Link, "a"));
+        // Text that failed to embed after it was saved.
+        assert!(index.index(&mut Offline, "u-1", &Kind::Image, "b", None, None).is_err());
+        assert!(stale_of(&index, Kind::Image, "b"));
+        index.index(&mut model, "u-1", &Kind::Image, " ", None, None).unwrap();
+        assert!(!stale_of(&index, Kind::Image, " "));
+        index.reconcile(&[]).unwrap();
+        assert!(stale_of(&index, Kind::Image, " "));
+    }
+
+    #[test]
+    fn a_video_stays_stale_until_its_soundtrack_is_in() {
+        struct NoAudio;
+        impl Encoder for NoAudio {
+            fn encode(&mut self, input: Input) -> Res<Vec<f32>> {
+                if matches!(input, Input::Audio(_)) { return Err("died".into()); }
+                Ok(vec![0.0; DIMENSIONS])
+            }
+        }
+        let video = Video { frames: vec![Frame { bytes: vec![1], timestamp: 0.0 }], duration: 1.0, samples: Some(vec![0.25]) };
+        let mut index = open();
+        assert!(index.index(&mut NoAudio, "u-1", &Kind::Video, "a", None, Some(&video)).is_err());
+        assert!(stale_of(&index, Kind::Video, "a"));
+        index.index(&mut by_content(), "u-1", &Kind::Video, "a", None, Some(&video)).unwrap();
+        assert!(!stale_of(&index, Kind::Video, "a"));
+    }
+
+    #[test]
+    fn vectors_from_another_version_are_dropped_and_unstamped_ones_kept() {
+        let file = std::env::temp_dir().join(format!("atelier-version-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut index = Index::open(&file).unwrap();
+        index.index(&mut by_content(), "u-1", &Kind::Image, "a", Some(&[1]), None).unwrap();
+        // As a database from before the stamp.
+        index.db.pragma_update(None, "user_version", 0).unwrap();
+        drop(index);
+        let index = Index::open(&file).unwrap();
+        assert!(!stale_of(&index, Kind::Image, "a"));
+        index.db.pragma_update(None, "user_version", stamp("older")).unwrap();
+        drop(index);
+        assert!(stale_of(&Index::open(&file).unwrap(), Kind::Image, "a"));
+        std::fs::remove_file(file).unwrap();
     }
 
     /// A database written by the Node worker must not be embedded again.

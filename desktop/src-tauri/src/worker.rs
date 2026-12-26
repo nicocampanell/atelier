@@ -40,6 +40,7 @@ fn handle(index: &mut Index, model: &mut Lazy, line: &str) -> Res<Value> {
         Request::Clear {} => Err("the app handles clear".into()),
         Request::Warm {} => index.warm(model).map(|_| json!({ "ok": true })),
         Request::Reconcile { ids } => index.reconcile(ids).map(|_| json!([])),
+        Request::Stale { items } => index.stale(items).map(|ids| json!(ids)),
         Request::Search { query, kind, literal_only, .. } => {
             let ids = if *literal_only == Some(true) { index.literal(query, kind.as_ref())? } else { index.search(model, query, kind.as_ref())? };
             Ok(json!(ids))

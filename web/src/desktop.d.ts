@@ -7,6 +7,8 @@ interface Window {
     embed(input:
       | Parameters<NonNullable<Window['atelierDesktop']>['embed']>[0]
       | { op: 'warm' }
+      /** Replies with the ids that still need an `index`. */
+      | { op: 'stale'; items: { id: string; kind: string; text: string }[] }
       | { op: 'search'; query: string; kind?: string; queryId?: string; literalOnly?: boolean }
     ): Promise<string[]>;
     /** Deletes this account's on-device index, then signs out and reloads. */

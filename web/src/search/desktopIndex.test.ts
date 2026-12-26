@@ -39,3 +39,19 @@ it('sends the pilot no half surrogate pairs, which its bridge rejects', async ()
   const sent = embed.mock.calls.find(([input])=>input.op==='index')![0].text;
   expect(sent).toBe('x'.repeat(8191) + '\uFFFD');
 });
+
+it('sends the pilot no media for what its index already holds', async () => {
+  const refs = ['u-held', 'u-new'].map(id => ({...REFERENCES[0], id, userAdded:true, status:'ready' as const, kind:'image' as const}));
+  const embed = vi.fn(async (input: {op:string}) => input.op === 'stale' ? ['u-new'] : []);
+  vi.stubGlobal('atelierSearch', {embed, onRetryIndex: vi.fn()});
+  vi.spyOn(refsStore,'getSnapshot').mockReturnValue({list:refs,byId:Object.fromEntries(refs.map(r=>[r.id,r]))});
+  vi.spyOn(refsStore,'subscribe').mockReturnValue(()=>{});
+  const get = vi.spyOn(blobStore,'get').mockResolvedValue(new Blob(['pixels']));
+  const ready = vi.fn();
+  window.addEventListener('atelier-index-ready', ready, {once:true});
+  startIndex();
+  await vi.waitFor(()=>expect(ready).toHaveBeenCalled());
+  expect(embed.mock.calls.map(([input])=>input.op)).toEqual(['reconcile','stale','index']);
+  expect(embed).toHaveBeenLastCalledWith(expect.objectContaining({id:'u-new', bytes:expect.any(Uint8Array)}));
+  expect(get.mock.calls.map(([id])=>id)).toEqual(['u-new']);
+});
