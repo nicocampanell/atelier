@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reference } from '../types';
 
-vi.mock('./image', async (load) => ({ ...(await load<typeof import('./image')>()), makeThumb: vi.fn(async () => null) }));
+vi.mock('./image', async (load) => ({ ...(await load<typeof import('./image')>()), makeThumb: vi.fn(async () => null), isDownscaled: vi.fn(async () => true) }));
 
 vi.mock('../api/client', () => {
   class ApiClientError extends Error {
@@ -32,6 +32,7 @@ import * as api from '../api/client';
 import { makeThumb } from './image';
 import { _resetBackendForTests, connectBackend, disconnectBackend, ensureVideoOriginal, getBackendStatus, refreshServerSaves, syncRef } from './backend';
 import { blobStore } from './idb';
+import { ensureOriginal } from './store';
 import { removeRef } from './actions';
 import { _resetForTests, newUserId, refsInternal, refsStore } from './store';
 
@@ -188,6 +189,22 @@ describe('syncRef', () => {
     await run(id);
     expect(api.putThumbnail).toHaveBeenCalledWith('a1', small);
     expect((await blobStore.get(id, 'thumb'))!.size).toBe(small.size);
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches the full original of a synced image only when asked for it', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:full', revokeObjectURL: vi.fn() }));
+    vi.mocked(api.listSaves).mockResolvedValue({ saves: [], next: null } as never);
+    vi.mocked(api.getSave).mockResolvedValue(save({ previewUrl: '/api/assets/a1' }) as never);
+    vi.mocked(api.fetchAsset).mockResolvedValue(new Blob(['full'], { type: 'image/jpeg' }));
+    const id = await addReady({ serverId: 's1', sync: 'synced' });
+    await blobStore.delete(id);
+    await blobStore.put(id, 'thumb', new Blob(['t'], { type: 'image/jpeg' }));
+    refsInternal.setHasBlob(id, true);
+    refsInternal.update(id, { src: undefined });
+    expect(api.fetchAsset).not.toHaveBeenCalled();
+    expect(await ensureOriginal(id)).toBe('blob:full');
+    expect(api.fetchAsset).toHaveBeenCalledWith('a1');
     vi.unstubAllGlobals();
   });
 
