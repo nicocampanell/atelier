@@ -192,8 +192,10 @@ const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 
 /** Stores this device's thumbnail beside a fresh upload. Best effort: a later download backfills it. */
 async function sendThumbnail(id: string, save: Save): Promise<void> {
   const asset = /^\/api\/assets\/([^/?#]+)/.exec(save.previewUrl ?? '');
-  const thumb = asset && await blobStore.get(id, 'thumb');
-  if (asset && thumb) await putThumbnail(decodeURIComponent(asset[1]), thumb);
+  const original = asset && await blobStore.get(id, 'orig');
+  if (!asset || !original || original.type === 'image/gif') return;
+  const thumb = await makeThumb(original);
+  if (thumb) await putThumbnail(decodeURIComponent(asset[1]), thumb);
 }
 
 /** Waits for the backend to finish processing a save, polling once a second for up to 90 s. */
