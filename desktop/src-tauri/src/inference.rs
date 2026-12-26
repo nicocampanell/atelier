@@ -1,5 +1,6 @@
 use std::{io::{BufRead, BufReader, Write}, path::Path, process::{Child, ChildStdin, Command, Stdio}, sync::{atomic::{AtomicU64, Ordering}, mpsc, Mutex}, time::Duration};
-use serde::{Deserialize, Serialize};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 use tauri::Manager;
 use crate::index;
@@ -15,16 +16,51 @@ const SANDBOX: &str = "(version 1)(allow default)(deny network*)";
 #[serde(rename_all = "lowercase")]
 pub enum Kind { Image, Link, Note, Video }
 
+/// Media crosses IPC as base64. JSON number arrays were four times the size and far slower.
+mod b64 {
+    use super::*;
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(bytes))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        STANDARD.decode(String::deserialize(d)?).map_err(D::Error::custom)
+    }
+    pub mod optional {
+        use super::*;
+        pub fn serialize<S: Serializer>(bytes: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+            match bytes { Some(bytes) => super::serialize(bytes, s), None => s.serialize_none() }
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+            super::deserialize(d).map(Some)
+        }
+    }
+    /// Audio samples: the little-endian bytes of the floats.
+    pub mod samples {
+        use super::*;
+        pub fn serialize<S: Serializer>(samples: &Option<Vec<f32>>, s: S) -> Result<S::Ok, S::Error> {
+            match samples {
+                Some(samples) => super::serialize(&samples.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>(), s),
+                None => s.serialize_none(),
+            }
+        }
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<f32>>, D::Error> {
+            let bytes = super::deserialize(d)?;
+            if bytes.len() % 4 != 0 { return Err(D::Error::custom("not f32 samples")); }
+            Ok(Some(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()))
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Frame { pub bytes: Vec<u8>, pub timestamp: f64 }
+pub struct Frame { #[serde(with = "b64")] pub bytes: Vec<u8>, pub timestamp: f64 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Video {
     pub frames: Vec<Frame>,
     pub duration: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, with = "b64::samples", skip_serializing_if = "Option::is_none")]
     pub samples: Option<Vec<f32>>,
 }
 
@@ -51,7 +87,7 @@ pub enum Request {
         id: String,
         kind: Kind,
         text: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "b64::optional", skip_serializing_if = "Option::is_none")]
         bytes: Option<Vec<u8>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         video: Option<Video>,
@@ -212,7 +248,7 @@ mod tests {
     fn validates_payloads() {
         assert!(parse(r#"{"op":"search","query":"dog"}"#));
         assert!(parse(r#"{"op":"reconcile","ids":["u-a1"]}"#));
-        assert!(parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":[0,255]}"#));
+        assert!(parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":"AP8="}"#));
         assert!(parse(r#"{"op":"clear"}"#));
         assert!(!parse(r#"{"op":"clear","path":"/etc"}"#));
         assert!(!parse(r#"{"op":"prepare"}"#));
@@ -224,8 +260,22 @@ mod tests {
         assert!(!parse(r#"{"op":"search","query":"dog","literalOnly":"yes"}"#));
         assert!(!parse(r#"{"op":"search","query":"dog","path":"/etc"}"#));
         assert!(!parse(r#"{"op":"reconcile","ids":["../x"]}"#));
-        assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":[256]}"#));
+        assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":[0,255]}"#));
+        assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":"not base64"}"#));
+        assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"video","text":"x","video":{"frames":[{"bytes":"AQ==","timestamp":0}],"duration":1,"samples":"AAA="}}"#));
         assert!(!parse(r#"{"op":"index","id":"u-a1","kind":"note","text":"x","video":{"frames":[],"duration":1}}"#));
+    }
+
+    #[test]
+    fn media_survives_the_trip_to_the_worker() {
+        let json = r#"{"op":"index","id":"u-a1","kind":"video","text":"x","bytes":"AP8=","video":{"frames":[{"bytes":"AQI=","timestamp":0.0}],"duration":1.0,"samples":"AACAPg=="}}"#;
+        let request: Request = serde_json::from_str(json).unwrap();
+        let Request::Index { bytes, video: Some(video), .. } = &request else { panic!("not an index request") };
+        assert_eq!(bytes.as_deref(), Some(&[0, 255][..]));
+        assert_eq!((&video.frames[0].bytes[..], video.samples.as_deref()), (&[1, 2][..], Some(&[0.25][..])));
+        assert_eq!(serde_json::to_string(&request).unwrap(), json);
+        // As Tauri reads command arguments: from a value, not from text.
+        assert!(Request::deserialize(serde_json::from_str::<Value>(json).unwrap()).is_ok());
     }
 
     #[test]
