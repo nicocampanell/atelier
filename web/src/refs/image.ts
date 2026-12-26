@@ -205,3 +205,23 @@ export async function processImage(file: Blob): Promise<ProcessedImage> {
     decoded.release();
   }
 }
+
+/** A thumbnail for an image larger than one, else null. WebP (or PNG) keeps transparency. */
+export async function makeThumb(blob: Blob): Promise<Blob | null> {
+  const decoded = await decode(blob);
+  try {
+    const { width, height, source } = decoded;
+    if (Math.max(width, height) <= THUMB_MAX) return null;
+    const t = fitWithin(width, height, THUMB_MAX);
+    return await exportCanvas(draw(source, t.width, t.height).canvas, 'image/webp', WEBP_QUALITY);
+  } finally {
+    decoded.release();
+  }
+}
+
+/** True for a copy `makeThumb` or `processImage` scaled down, so a larger original exists. */
+export async function isDownscaled(blob: Blob): Promise<boolean> {
+  const decoded = await decode(blob);
+  decoded.release();
+  return Math.max(decoded.width, decoded.height) === THUMB_MAX;
+}

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reference } from '../types';
 
+vi.mock('./image', async (load) => ({ ...(await load<typeof import('./image')>()), makeThumb: vi.fn(async () => null) }));
+
 vi.mock('../api/client', () => {
   class ApiClientError extends Error {
     code: string;
@@ -21,11 +23,13 @@ vi.mock('../api/client', () => {
     retrySave: vi.fn(),
     deleteSave: vi.fn(async () => ({ id: 'x' })),
     fetchAsset: vi.fn(),
+    putThumbnail: vi.fn(async () => {}),
     writeToken: vi.fn(),
   };
 });
 
 import * as api from '../api/client';
+import { makeThumb } from './image';
 import { _resetBackendForTests, connectBackend, disconnectBackend, ensureVideoOriginal, getBackendStatus, refreshServerSaves, syncRef } from './backend';
 import { blobStore } from './idb';
 import { removeRef } from './actions';
@@ -166,10 +170,24 @@ describe('syncRef', () => {
     const id = await addReady({ kind: 'link', title: 'example.com', url: 'https://example.com/', body: 'https://example.com/' });
     await run(id);
     expect(api.saveLink).toHaveBeenCalledWith('https://example.com/', undefined, id);
-    expect(api.fetchAsset).toHaveBeenCalledWith('a1');
+    expect(api.fetchAsset).toHaveBeenCalledWith('a1', 'thumb');
     expect(refsStore.get(id)).toMatchObject({ sync: 'synced', title: 'Real Title', body: 'About it', thumbSrc: 'blob:thumb' });
     expect(await blobStore.get(id, 'thumb')).toBeDefined();
     expect(refsInternal.hasBlob(id)).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('shrinks an original the server has no thumbnail for, and sends the copy back', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:thumb', revokeObjectURL: vi.fn() }));
+    const original = new Blob(['a much larger original'], { type: 'image/jpeg' });
+    const small = new Blob(['small'], { type: 'image/webp' });
+    vi.mocked(api.fetchAsset).mockResolvedValue(original);
+    vi.mocked(makeThumb).mockResolvedValueOnce(small);
+    vi.mocked(api.saveLink).mockResolvedValue(save({ kind: 'url', status: 'ready', previewUrl: '/api/assets/a1' }) as never);
+    const id = await addReady({ kind: 'link', url: 'https://example.com/' });
+    await run(id);
+    expect(api.putThumbnail).toHaveBeenCalledWith('a1', small);
+    expect((await blobStore.get(id, 'thumb'))!.size).toBe(small.size);
     vi.unstubAllGlobals();
   });
 

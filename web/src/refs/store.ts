@@ -309,6 +309,12 @@ async function hydrateBlobs(): Promise<void> {
 
 const originals = new Map<string, Promise<string | undefined>>();
 
+let remoteOriginal: ((id: string) => Promise<Blob | undefined>) | undefined;
+/** backend.ts supplies originals that only the server has. */
+export function setRemoteOriginal(load: typeof remoteOriginal): void {
+  remoteOriginal = load;
+}
+
 /**
  * The full-size image URL of a reference, reading the original blob from IndexedDB once and
  * patching it into `ref.src` (subscribers are notified). Until then `src` is undefined and
@@ -322,7 +328,7 @@ export function ensureOriginal(id: string): Promise<string | undefined> {
   if (!p) {
     p = blobStore
       .get(id, 'orig')
-      .then(async (blob) => blob ?? await getCloudMedia(id, 'orig'))
+      .then(async (blob) => blob ?? await getCloudMedia(id, 'orig') ?? await remoteOriginal?.(id))
       .then((blob) => {
         if (!blob) return undefined;
         const url = URL.createObjectURL(blob);

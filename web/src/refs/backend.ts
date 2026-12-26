@@ -9,6 +9,7 @@ import {
   getSave,
   health,
   listSaves,
+  putThumbnail,
   retrySave,
   saveLink,
   uploadImage,
@@ -17,7 +18,8 @@ import {
 } from '../api/client';
 import type { BackendStatus } from './contracts';
 import { blobStore } from './idb';
-import { LINK_SIZE, ensureOriginal, refsInternal } from './store';
+import { isDownscaled, makeThumb } from './image';
+import { LINK_SIZE, ensureOriginal, refsInternal, setRemoteOriginal } from './store';
 
 export const POLL_INTERVAL_MS = 1000;
 export const POLL_MAX_ATTEMPTS = 90;
@@ -128,7 +130,7 @@ async function loadServerSaves(): Promise<void> {
       } else {
         refsInternal.add({ id, kind, title: save.title || 'Untitled', source, tags: serverTags, color: '#e9e6e0', w: LINK_SIZE.w, h: kind === 'image' || kind === 'video' ? 200 : LINK_SIZE.h, body: save.description ?? undefined, url: save.sourceUrl ?? undefined, serverId: save.id, status, sync, error: save.status === 'failed' ? save.error ?? 'Processing failed.' : undefined });
       }
-      if (save.previewUrl && !refsInternal.getAny(id)?.thumbSrc) void fetchThumbnail(id, save).catch(() => {});
+      if (save.previewUrl && !refsInternal.getAny(id)?.thumbSrc) queueThumbnail(id, save);
     }
     if (myEpoch !== epoch) return;
     for (const ref of before) {
@@ -159,6 +161,7 @@ export function disconnectBackend(): void {
     refsInternal.update(id, { sync: 'failed', error: 'Not synced: disconnected from the backend.' });
   }
   syncing.clear();
+  thumbQueue.clear();
   setStatus('off');
 }
 
@@ -186,6 +189,13 @@ function failMessage(e: unknown): string {
 
 const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif', 'image/jpeg': 'jpg', 'video/mp4': 'mp4', 'video/webm': 'webm' };
 
+/** Stores this device's thumbnail beside a fresh upload. Best effort: a later download backfills it. */
+async function sendThumbnail(id: string, save: Save): Promise<void> {
+  const asset = /^\/api\/assets\/([^/?#]+)/.exec(save.previewUrl ?? '');
+  const thumb = asset && await blobStore.get(id, 'thumb');
+  if (asset && thumb) await putThumbnail(decodeURIComponent(asset[1]), thumb);
+}
+
 /** Waits for the backend to finish processing a save, polling once a second for up to 90 s. */
 async function pollSave(initial: Save, id: string, myEpoch: number): Promise<Save | null> {
   let save = initial;
@@ -198,13 +208,70 @@ async function pollSave(initial: Save, id: string, myEpoch: number): Promise<Sav
   }
 }
 
+/** A few downloads at a time (each is decoded), and never two for one reference. */
+const thumbQueue = new Map<string, Save>();
+const fetching = new Set<string>();
+const THUMB_CONCURRENCY = 6;
+
+function queueThumbnail(id: string, save: Save): void {
+  if (!fetching.has(id)) thumbQueue.set(id, save);
+  drainThumbnails();
+}
+
+function drainThumbnails(): void {
+  for (const [id, save] of thumbQueue) {
+    if (fetching.size >= THUMB_CONCURRENCY) return;
+    thumbQueue.delete(id);
+    fetching.add(id);
+    void fetchThumbnail(id, save).catch(() => {}).finally(() => {
+      fetching.delete(id);
+      drainThumbnails();
+    });
+  }
+}
+
+/**
+ * The stored thumbnail of an image save. Saves from before thumbnails answer with the original:
+ * shrink it here and send the copy back, so the next device downloads that instead.
+ */
+async function assetThumbnail(assetId: string): Promise<Blob> {
+  const blob = await fetchAsset(assetId, 'thumb');
+  // A GIF stays whole, to keep moving.
+  if (!blob.type.startsWith('image/') || blob.type === 'image/gif') return blob;
+  const small = await makeThumb(blob).catch(() => null);
+  if (!small) return blob;
+  // Best effort: an older server or a dropped connection means another device tries again.
+  void putThumbnail(assetId, small).catch(() => {});
+  return small;
+}
+
+/** The full-size image of a synced save, fetched when a card is zoomed or opened. */
+async function fetchOriginal(id: string): Promise<Blob | undefined> {
+  const ref = refsInternal.getAny(id);
+  if (status !== 'connected' || !ref?.serverId || ref.kind !== 'image') return undefined;
+  try {
+    // A cache from before thumbnails already holds the original as its thumbnail.
+    const thumb = await blobStore.get(id, 'thumb');
+    if (!thumb || !(await isDownscaled(thumb))) return undefined;
+    const asset = /^\/api\/assets\/([^/?#]+)/.exec((await getSave(ref.serverId)).previewUrl ?? '');
+    if (!asset) return undefined;
+    const blob = await fetchAsset(decodeURIComponent(asset[1]));
+    if (!blob.type.startsWith('image/') || !refsInternal.getAny(id)) return undefined;
+    await blobStore.put(id, 'orig', blob);
+    return blob;
+  } catch {
+    return undefined; // the thumbnail stays on screen
+  }
+}
+setRemoteOriginal(fetchOriginal);
+
 async function fetchThumbnail(id: string, save: Save): Promise<void> {
   const preview = save.previewUrl;
   if (!preview) return;
   let blob: Blob | null = null;
   const asset = /^\/api\/assets\/([^/?#]+)/.exec(preview);
   if (asset) {
-    blob = await fetchAsset(decodeURIComponent(asset[1]));
+    blob = await assetThumbnail(decodeURIComponent(asset[1]));
   } else if (/^https?:\/\//i.test(preview)) {
     // Third-party image: never send the access token there.
     try {
@@ -270,6 +337,7 @@ export async function syncRef(id: string, opts: { retry?: boolean } = {}): Promi
         return;
       }
       refsInternal.update(id, { serverId });
+      if (ref.kind === 'image') void sendThumbnail(id, save).catch(() => {});
     } else {
       save = await getSave(serverId);
       if (opts.retry && save.status === 'failed') save = await retrySave(serverId);
@@ -312,6 +380,7 @@ export function _resetBackendForTests(next: BackendStatus = 'off'): void {
   checkId++;
   syncing.clear();
   deleting.clear();
+  thumbQueue.clear();
   status = next;
   for (const l of [...listeners]) l();
 }

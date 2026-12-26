@@ -1,10 +1,14 @@
 // Upload sniffing, private Storage, and asset lookup.
 import { randomUUID } from "node:crypto";
 import { db, sbError } from "./db";
+import { ApiError } from "./http";
 import { getServiceClient } from "./supabase";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const BUCKET = "atelier-assets";
+export const MAX_THUMB_BYTES = 2 * 1024 * 1024;
+/** A downscaled copy lives beside its original; no column records it. */
+const thumbKey = (key: string) => `${key}.thumb`;
 
 export interface Sniffed {
   kind: "image" | "file" | "video";
@@ -102,7 +106,7 @@ export async function downloadAssetBytes(userId: string, key: string): Promise<U
 
 /** Remove Storage objects that belong to this user (best-effort). */
 export async function removeAssetObjects(userId: string, keys: string[]): Promise<void> {
-  const owned = keys.filter((k) => ownedKey(userId, k));
+  const owned = keys.filter((k) => ownedKey(userId, k)).flatMap((k) => [k, thumbKey(k)]);
   if (!owned.length) return;
   await getServiceClient().storage.from(BUCKET).remove(owned);
 }
@@ -145,11 +149,27 @@ export async function readAsset(userId: string, assetId: string): Promise<AssetF
   return { mediaType: meta.mediaType, bytes: Buffer.from(bytes), storagePath: meta.storagePath };
 }
 
-/** Bearer-gated signed preview URL for an asset id. */
-export async function signedUrlForAsset(userId: string, assetId: string, expiresSec = 120): Promise<string | null> {
+/** Bearer-gated signed preview URL for an asset id. `thumb` falls back to the original. */
+export async function signedUrlForAsset(userId: string, assetId: string, thumb = false, expiresSec = 120): Promise<string | null> {
   const meta = await assetPath(userId, assetId);
   if (!meta) return null;
-  return signedAssetUrl(userId, meta.storagePath, expiresSec);
+  const small = thumb ? await signedAssetUrl(userId, thumbKey(meta.storagePath), expiresSec) : null;
+  return small ?? signedAssetUrl(userId, meta.storagePath, expiresSec);
+}
+
+/** Stores the thumbnail a client made for an image. The first one wins. False when the asset isn't theirs. */
+export async function storeThumbnail(userId: string, assetId: string, bytes: Uint8Array): Promise<boolean> {
+  const sniffed = sniffUpload(bytes);
+  if (sniffed?.kind !== "image") throw new ApiError(415, "unsupported_type", "A thumbnail must be an image.");
+  const meta = await assetPath(userId, assetId);
+  // A GIF's thumbnail would be a still frame.
+  if (!meta || !meta.mediaType.startsWith("image/") || meta.mediaType === "image/gif") return false;
+  const { error } = await getServiceClient().storage.from(BUCKET).upload(thumbKey(meta.storagePath), bytes, {
+    contentType: sniffed.mediaType,
+    upsert: false,
+  });
+  if (error && !/exists|duplicate/i.test(error.message)) throw error;
+  return true;
 }
 
 /** Pixel size from PNG / GIF / JPEG headers, or null (also for WebP and anything unknown). */
