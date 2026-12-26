@@ -39,3 +39,32 @@ test("uses the owner's exact-source lookup when the API confirms support", async
   assert.equal(new URL(calls[0]!, "https://api.example").searchParams.get("sourceUrl"), target);
   assert.equal(calls.length, 2);
 });
+
+test("save reads run at most six at a time, skip missing saves and share one sign-in", async () => {
+  const client = new AtelierClient(config);
+  let signIns = 0;
+  const inner = client as unknown as { supabase: { auth: { signInWithPassword: () => Promise<unknown> } } };
+  inner.supabase.auth.signInWithPassword = async () => {
+    signIns++;
+    return { data: { session: { access_token: "t", expires_at: Date.now() / 1000 + 3600 } }, error: null };
+  };
+  let active = 0;
+  let peak = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    peak = Math.max(peak, ++active);
+    await new Promise((r) => setTimeout(r, 5));
+    active--;
+    const id = String(input).split("/").pop()!;
+    return Response.json(id === "s3" ? { ok: false, error: { code: "not_found", message: "gone" } } : { ok: true, data: save(id, "https://site.example") });
+  };
+  try {
+    const ids = Array.from({ length: 20 }, (_, i) => `s${i}`);
+    const saves = await client.getSaves(ids);
+    assert.deepEqual([...saves.keys()].sort(), ids.filter((id) => id !== "s3").sort());
+    assert.equal(peak, 6);
+    assert.equal(signIns, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
