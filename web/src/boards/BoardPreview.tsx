@@ -12,7 +12,7 @@ function Mini({ item, scale, sharp }: { item: BoardItem; scale: number; sharp: b
   const src = ref?.thumbSrc ?? ref?.src;
   const pictured = !!ref && !ref.ink && (ref.kind === 'image' || (ref.kind === 'link' && !!src));
   const size = previewSize(Math.max(item.w, item.h) * scale * window.devicePixelRatio);
-  const small = usePreviewSrc(item.refId, pictured ? src : undefined, size);
+  const small = usePreviewSrc(pictured ? src : undefined, size);
   if (!ref) {
     return item.boardId ? <div className="mini mini--board" style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z }} /> : null;
   }
