@@ -54,8 +54,9 @@ function table(name: string) {
     if (name === 'save') returned.push(...page.map((row) => row.id as string));
     return { data: page, error: null };
   };
+  let head = false;
   const query = {
-    select: () => query,
+    select: (_columns?: string, options?: { head?: boolean }) => { head = !!options?.head; return query; },
     order: () => query,
     eq: (column: string, value: unknown) => { if (name !== 'desktop_library') filters.push((r) => r[column] === value); return query; },
     is: (column: string, value: unknown) => { filters.push((r) => (r[column] ?? null) === value); return query; },
@@ -63,7 +64,11 @@ function table(name: string) {
     in: (column: string, values: unknown[]) => { filters.push((r) => values.includes(r[column])); return query; },
     range: (from: number, to: number) => { range = [from, to]; return query; },
     maybeSingle: async () => { const r = result(); return { data: r.data?.[0] ?? null, error: r.error }; },
-    then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve),
+    then: (resolve: (value: unknown) => unknown) => {
+      if (!head) return Promise.resolve(result()).then(resolve);
+      const count = server.saves.filter((row) => filters.every((f) => f(row))).length;
+      return Promise.resolve({ count, error: server.offline ? new Error('offline') : null }).then(resolve);
+    },
   };
   return query;
 }
@@ -252,17 +257,63 @@ describe('extension inbox', () => {
     server.saves = server.saves.filter((row) => row.id !== 'unfinished');
   });
 
-  it('reads everything again after an hour', async () => {
-    server.saves.push(save('first', { kind: 'note', note: 'a', created_at: '2026-01-02T00:00:00Z' }));
+  const note = (id: string, created_at: string, over: Row = {}) => save(id, { kind: 'note', note: id, created_at, ...over });
+  const ids = (m: Awaited<ReturnType<typeof load>>) => refs(m).map((r) => r.id.slice('u-ext-'.length)).sort();
+
+  it('sees at once a save that appears far behind the newest, or comes back from deletion', async () => {
+    server.saves.push(note('first', '2026-01-02T00:00:00Z'), note('gone', '2025-06-01T00:00:00Z', { deleted_at: '2026-01-01T00:00:00Z' }));
+    const m = await load();
+    await m.syncExtensionInbox(client);
+    server.saves.push(note('backdated', '2025-01-01T00:00:00Z'));
+    await m.syncExtensionInbox(client);
+    expect(ids(m)).toEqual(['backdated', 'first']);
+    server.saves[1].deleted_at = null;
+    await m.syncExtensionInbox(client);
+    expect(ids(m)).toEqual(['backdated', 'first', 'gone']);
+  });
+
+  it('reads everything again after an hour, whichever way the clock moved', async () => {
+    server.saves.push(note('first', '2026-01-02T00:00:00Z'), note('removed', '2025-01-01T00:00:00Z'));
     const m = await load();
     vi.useFakeTimers({ toFake: ['Date'] });
     await m.syncExtensionInbox(client);
-    server.saves.push(save('imported', { kind: 'note', note: 'b', created_at: '2025-01-01T00:00:00Z' }));
+    for (const shift of [m.FULL_PASS_MS, -3 * m.FULL_PASS_MS]) {
+      returned.length = 0;
+      await m.syncExtensionInbox(client);
+      expect(returned).toEqual(['first']);
+      vi.setSystemTime(Date.now() + shift);
+      await m.syncExtensionInbox(client);
+      expect(returned).toContain('removed');
+    }
+  });
+
+  it('keeps the watermark when a pass fails, or stops during its last import', async () => {
+    server.saves.push(note('first', '2026-01-01T00:00:00Z'));
+    const m = await load();
     await m.syncExtensionInbox(client);
-    expect(refs(m)).toHaveLength(1);
-    vi.setSystemTime(Date.now() + m.FULL_PASS_MS);
+    upload('slow', 'image/png', 'x', { created_at: '2026-01-02T00:00:00Z' });
+    server.offline = true;
+    await expect(m.syncExtensionInbox(client)).rejects.toThrow('offline');
+    server.offline = false;
+    let stopped = false;
+    download.mockImplementationOnce(async () => { stopped = true; return { data: new Blob(['x']), error: null }; });
+    await m.syncExtensionInbox(client, () => stopped);
+    expect(ids(m)).toEqual(['first']);
+    server.saves.push(note('later', '2026-01-03T00:00:00Z'));
     await m.syncExtensionInbox(client);
-    expect(refs(m)).toHaveLength(2);
+    expect(ids(m)).toEqual(['first', 'later', 'slow']);
+  });
+
+  it('reads everything after a new start', async () => {
+    server.saves.push(note('first', '2026-01-01T00:00:00Z'), note('newest', '2026-01-02T00:00:00Z'));
+    const m = await load();
+    await m.syncExtensionInbox(client);
+    returned.length = 0;
+    vi.useFakeTimers();
+    const stop = m.startExtensionInbox();
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    expect(returned).toEqual(['first', 'newest']);
   });
 
   it('is safe to import before the account is opened', async () => {

@@ -68,21 +68,40 @@ async function listSaves(client: SupabaseClient, uid: string, filter: { since?: 
   }
 }
 
+async function countSaves(client: SupabaseClient, uid: string): Promise<number | null> {
+  const { count, error } = await client.from('save').select('id', { count: 'exact', head: true })
+    .eq('user_id', uid).is('deleted_at', null);
+  if (error) throw error;
+  return count;
+}
+
 /**
  * What the last completed pass covered: the newest `created_at` it saw (the server's clock, not
- * this Mac's) and the saves it could not import yet. Kept in memory, so a relaunch reads everything.
+ * this Mac's), how many live saves there were, which of them the next narrow read will return again,
+ * and those it could not import yet. Kept in memory, so a relaunch reads everything.
  */
-let mark: { uid: string; newest: number; fullAt: number; waiting: string[] } | null = null;
+let mark: { uid: string; newest: number; total: number; recent: Set<string>; fullAt: number; waiting: string[] } | null = null;
 
-/** Oldest first, so the newest save ends up at the top of the library. */
-async function changedSaves(client: SupabaseClient, uid: string, since: typeof mark): Promise<SaveRow[]> {
-  if (!since) return listSaves(client, uid);
-  const rows = await listSaves(client, uid, { since: new Date(since.newest - OVERLAP_MS).toISOString() });
+/**
+ * The rows to look at, oldest first so the newest save ends up at the top of the library. `last` is
+ * null when everything was read.
+ */
+async function changedSaves(client: SupabaseClient, uid: string, last: typeof mark) {
+  const all = async () => {
+    const rows = await listSaves(client, uid);
+    return { rows, last: null, total: rows.length };
+  };
+  if (!last) return all();
+  const total = await countSaves(client, uid);
+  const rows = await listSaves(client, uid, { since: new Date(last.newest - OVERLAP_MS).toISOString() });
+  // A count the new rows don't explain means something changed further back: a row that appeared with
+  // an old `created_at`, a restored one, or a deletion.
+  if (total !== last.total + rows.filter((row) => !last.recent.has(row.id)).length) return all();
   const found = new Set(rows.map((row) => row.id));
-  const ids = since.waiting.filter((id) => !found.has(id));
+  const ids = last.waiting.filter((id) => !found.has(id));
   const older: SaveRow[] = [];
   for (let from = 0; from < ids.length; from += 100) older.push(...await listSaves(client, uid, { ids: ids.slice(from, from + 100) }));
-  return [...older, ...rows].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  return { rows: [...older, ...rows].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)), last, total };
 }
 
 /** Importing onto a stale copy would make the library sync report a conflict between devices. */
@@ -154,8 +173,9 @@ async function run(client: SupabaseClient, stopped: () => boolean): Promise<void
   const seen = new Set<string>(JSON.parse(localStorage.getItem(accountKey('atelier.main.seen.v1')) ?? '[]'));
   const have = new Set(refsInternal.allUsers().map((ref) => ref.serverId));
   const started = Date.now();
-  const last = mark?.uid === uid && started - mark.fullAt < FULL_PASS_MS ? mark : null;
-  const rows = await changedSaves(client, uid, last);
+  // abs: a clock set backwards must not postpone the full pass.
+  const due = !mark || mark.uid !== uid || Math.abs(started - mark.fullAt) >= FULL_PASS_MS;
+  const { rows, last, total } = await changedSaves(client, uid, due ? null : mark);
   const waiting: string[] = [];
   const fresh = rows.filter((save) => {
     const id = refId(save.id);
@@ -168,7 +188,8 @@ async function run(client: SupabaseClient, stopped: () => boolean): Promise<void
   // Only a pass that dealt with every row may narrow the next one.
   const done = () => {
     const newest = rows.reduce((max, row) => Math.max(max, Date.parse(row.created_at)), last?.newest ?? 0);
-    mark = { uid, newest, fullAt: last?.fullAt ?? started, waiting };
+    const recent = new Set(rows.filter((row) => Date.parse(row.created_at) >= newest - OVERLAP_MS).map((row) => row.id));
+    mark = { uid, newest, total, recent, fullAt: last?.fullAt ?? started, waiting };
   };
   if (!fresh.length) return done();
   if (!await libraryIsCurrent(client, uid)) return;
@@ -197,6 +218,8 @@ async function run(client: SupabaseClient, stopped: () => boolean): Promise<void
       }
     }
   }
+  // A stop during the last import leaves that save unimported.
+  if (stopped()) return;
   done();
   if (failure) throw failure;
 }
@@ -213,6 +236,8 @@ export function syncExtensionInbox(client: SupabaseClient, stopped: () => boolea
 export function startExtensionInbox(): () => void {
   const client = supabase;
   if (!client) return () => {};
+  // A new start, perhaps for another session, reads everything.
+  mark = null;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const poll = async () => {
