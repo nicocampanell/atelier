@@ -89,15 +89,17 @@ async function checkConnection(): Promise<BackendStatus> {
   return result;
 }
 
-let refreshRunning: Promise<void> | null = null;
+let refreshRunning: Promise<boolean> | null = null;
+let lastListing = '';
 /** Coalesce refreshes so an older listing cannot undo a newer reconciliation. */
-export function refreshServerSaves(): Promise<void> {
+/** Resolves true when the listing differs from the last one, which keeps the poll fast. */
+export function refreshServerSaves(): Promise<boolean> {
   if (refreshRunning) return refreshRunning;
   refreshRunning = loadServerSaves().finally(() => { refreshRunning = null; });
   return refreshRunning;
 }
 
-async function loadServerSaves(): Promise<void> {
+async function loadServerSaves(): Promise<boolean> {
   const myEpoch = epoch;
   const before = refsInternal.allUsers().filter((ref) => ref.serverId).map((ref) => ({ id: ref.id, serverId: ref.serverId! }));
   const seen = new Set<string>();
@@ -106,10 +108,14 @@ async function loadServerSaves(): Promise<void> {
     let cursor: string | undefined;
     do {
       const page = await listSaves(100, cursor);
-      if (myEpoch !== epoch) return;
+      if (myEpoch !== epoch) return false;
       saves.push(...page.saves);
       cursor = page.next ?? undefined;
     } while (cursor);
+    const listing = JSON.stringify(saves);
+    // A save still being processed will change soon. The age limit stops a stuck one counting forever.
+    const changed = listing !== lastListing || saves.some((s) => (s.status === 'accepted' || s.status === 'processing') && Date.now() - Date.parse(s.createdAt) < 5 * 60_000);
+    lastListing = listing;
     // add() prepends: import oldest first so recent captures remain at the top.
     for (const save of saves.reverse()) {
       seen.add(save.id);
@@ -130,7 +136,7 @@ async function loadServerSaves(): Promise<void> {
       }
       if (save.previewUrl && !refsInternal.getAny(id)?.thumbSrc) void fetchThumbnail(id, save).catch(() => {});
     }
-    if (myEpoch !== epoch) return;
+    if (myEpoch !== epoch) return false;
     for (const ref of before) {
       if (!seen.has(ref.serverId) && !deleting.has(ref.serverId) && !refsInternal.isHidden(ref.id) && !syncing.has(ref.id)) {
         refsInternal.purge(ref.id);
@@ -138,7 +144,11 @@ async function loadServerSaves(): Promise<void> {
       }
     }
     for (const id of deleting) if (!seen.has(id)) deleting.delete(id);
-  } catch { /* A failed or incomplete listing must never remove local references. */ }
+    return changed;
+  } catch {
+    /* A failed or incomplete listing must never remove local references. */
+    return false;
+  }
 }
 
 export async function connectBackend(token: string): Promise<BackendStatus> {
@@ -317,9 +327,6 @@ export function _resetBackendForTests(next: BackendStatus = 'off'): void {
 }
 
 if (status === 'checking') setTimeout(() => void checkConnection(), 0);
-
-// Capture changes from the extension while the application remains open.
-if (typeof window !== 'undefined') window.setInterval(() => { if (status === 'connected') void refreshServerSaves(); }, 5000);
 
 const videoLoads = new Map<string, Promise<string | undefined>>();
 
