@@ -4,6 +4,7 @@ import type { BoardItem } from '../types';
 import { BoardPreview } from '../boards/BoardPreview';
 import { PREVIEW_H, PREVIEW_W } from '../boards/geometry';
 import { LINK_SIZE, ensureOriginal, countReferences, linkImageHeight, refsInternal, useReference } from '../refs/store';
+import { MAX_ZOOM } from './useCamera';
 import { NoteEditor } from '../add/NoteEditor';
 import { StatusOverlay } from '../add/StatusOverlay';
 import { InkSvg } from './InkSvg';
@@ -130,7 +131,8 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
         <div className="block__card">
           <div className="block__board-preview">
             <div className="block__board-box" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
-              <BoardPreview items={items} />
+              {/* hiRes means the camera is zoomed in: size the previews for the largest zoom. */}
+              <BoardPreview items={items} scale={hiRes ? scale * MAX_ZOOM : scale} />
             </div>
           </div>
           <div className="block__board-meta">
