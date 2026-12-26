@@ -23,7 +23,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const userId = await requireUser(req);
     if (typeof userId !== "string") return userId;
     const tooLarge = () => fail(413, "too_large", "That thumbnail is too large.");
-    if (Number(req.headers.get("content-length")) > MAX_THUMB_BYTES) return tooLarge();
+    // A declared length is required, so an oversized body is refused before it is read.
+    const declared = Number(req.headers.get("content-length") ?? NaN);
+    if (!(declared <= MAX_THUMB_BYTES)) return tooLarge();
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length > MAX_THUMB_BYTES) return tooLarge();
     const { id } = await params;

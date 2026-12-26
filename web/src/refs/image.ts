@@ -221,7 +221,8 @@ export async function makeThumb(blob: Blob): Promise<Blob | null> {
     if (out.type !== 'image/webp' && !hasTransparency(ctx.getImageData(0, 0, t.width, t.height).data)) {
       out = await exportCanvas(canvas, 'image/jpeg', WEBP_QUALITY);
     }
-    return out.size * 2 <= blob.size ? out : null;
+    // The server takes at most 1 MB.
+    return out.size * 2 <= blob.size && out.size <= 1024 * 1024 ? out : null;
   } finally {
     decoded.release();
   }
