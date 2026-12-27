@@ -37,7 +37,10 @@ export async function commit(client: SupabaseClient, uid: string, revision: stri
 /** Deep equality of stored records, ignoring key order: the cloud's JSON column reorders keys. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  // Only plain objects and arrays: a Blob or a Date has no keys and would otherwise equal {}.
+  const tag = Object.prototype.toString.call(a);
+  if (tag !== Object.prototype.toString.call(b) || (tag !== '[object Object]' && tag !== '[object Array]')) return false;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length &&
     keys.every(k => Object.hasOwn(b, k) && same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));

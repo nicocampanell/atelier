@@ -130,6 +130,24 @@ describe('restore', () => {
   });
 });
 
+it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+  ['a Blob where the cloud has an empty object', { field: {} }, { field: new Blob(['x']) }],
+  ['a Date where the cloud has an empty object', { field: {} }, { field: new Date(0) }],
+  ['a key held as undefined', {}, { src: undefined }],
+  ['null against a missing key', { field: null }, {}],
+  ['an array where the cloud has an object', { field: { 0: 'a' } }, { field: ['a'] }],
+  ['a number held as text', { field: 1 }, { field: '1' }],
+  ['a shorter list', { tags: ['a', 'b'] }, { tags: ['a'] }],
+])('rewrites a record holding %s', async (_name, inCloud, inCache) => {
+  server.row = cloud([ref('u-a', inCloud)]);
+  await launch();
+  db.meta.set('u-a', ref('u-a', inCache));
+  const { blobStore } = await import('../refs/idb');
+  const write = vi.spyOn(blobStore, 'metaWrite');
+  await launch();
+  expect(write.mock.calls[0][0]).toHaveLength(1);
+});
+
 describe('lost replies', () => {
   it('recognizes its own write on retry and sends newer edits', async () => {
     await launch();
