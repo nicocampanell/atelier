@@ -149,6 +149,12 @@ impl Index {
             if stored != 0 || VERSION != UNSTAMPED {
                 db.execute("DELETE FROM vectors", []).map_err(err)?;
             }
+            if stored == 0 {
+                // Older builds did not mark a video that died between its two vectors. Send those
+                // without a soundtrack once more; silent ones are complete after that.
+                db.execute("INSERT OR IGNORE INTO partial SELECT id FROM refs WHERE kind='video'
+                    AND NOT EXISTS(SELECT 1 FROM vectors WHERE id=refs.id AND channel='audio')", []).map_err(err)?;
+            }
             db.pragma_update(None, "user_version", stamp(VERSION)).map_err(err)?;
         }
         let background = BACKGROUND.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
@@ -511,6 +517,25 @@ mod tests {
         index.db.pragma_update(None, "user_version", stamp("older")).unwrap();
         drop(index);
         assert!(stale_of(&Index::open(&file).unwrap(), Kind::Image, "a"));
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn upgrading_sends_videos_without_a_soundtrack_once_more() {
+        let file = std::env::temp_dir().join(format!("atelier-upgrade-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let video = |samples| Video { frames: vec![Frame { bytes: vec![1], timestamp: 0.0 }], duration: 1.0, samples };
+        let mut index = Index::open(&file).unwrap();
+        index.index(&mut by_content(), "u-1", &Kind::Video, "a", None, Some(&video(None))).unwrap();
+        index.index(&mut by_content(), "u-2", &Kind::Video, "a", None, Some(&video(Some(vec![0.5])))).unwrap();
+        index.db.pragma_update(None, "user_version", 0).unwrap();
+        drop(index);
+        let item = |id: &str| Item { id: id.into(), kind: Kind::Video, text: "a".into() };
+        let mut index = Index::open(&file).unwrap();
+        assert_eq!(index.stale(&[item("u-1"), item("u-2")]).unwrap(), ["u-1"]);
+        index.index(&mut by_content(), "u-1", &Kind::Video, "a", None, Some(&video(None))).unwrap();
+        drop(index);
+        assert!(Index::open(&file).unwrap().stale(&[item("u-1")]).unwrap().is_empty());
         std::fs::remove_file(file).unwrap();
     }
 
