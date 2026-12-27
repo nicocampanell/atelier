@@ -9,6 +9,26 @@ type Snapshot = { version: 1; boards: string | null; seen: string | null; refs: 
 const media = (rows: Row[]) => rows.filter(r => r.kind === 'image' || r.kind === 'video').map(r => r.id);
 export class Conflict extends Error {}
 
+/** A held pointer delays the upload this long at most, so a lost release can't leave edits unsent. */
+export const MAX_HOLD_MS = 30_000;
+
+/**
+ * Whether a drag, resize or stroke is still going on. Cards save their position as they move, and
+ * every upload is the whole library, so uploads wait for the pointer to come up.
+ */
+function trackPointer(): () => boolean {
+  let since = 0;
+  const release = () => { since = 0; };
+  window.addEventListener('pointerdown', () => { since = Date.now(); }, true);
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  // A release this window never heard about shows up as a move with no button down.
+  window.addEventListener('pointermove', (event) => { if (!(event as PointerEvent).buttons) release(); }, true);
+  window.addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  return () => since !== 0 && Math.abs(Date.now() - since) < MAX_HOLD_MS;
+}
+
 const inCloud = (s: Snapshot) => {
   // Snapshots written before `missing` existed only ever had the files of ready references uploaded.
   const missing = new Set(s.missing ?? media(s.refs.filter(r => r.status !== 'ready')));
@@ -97,6 +117,7 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
   let timer: number;
   let generation = 0;
   let blocked = false;
+  const pointerHeld = trackPointer();
   function queue() {
     if (blocked) return;
     // Thumbnail hydration and reconnects notify without changing what would be saved.
@@ -138,6 +159,12 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
   }
   async function save() {
     if (running || blocked) return;
+    // The edit is already marked pending, so closing now still sends it on the next launch.
+    if (pointerHeld()) {
+      clearTimeout(timer);
+      timer = window.setTimeout(save, 900);
+      return;
+    }
     running = true;
     const start = generation;
     try {

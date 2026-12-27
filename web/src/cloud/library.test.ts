@@ -232,3 +232,59 @@ describe('removed media', () => {
     expect(remove).toHaveBeenCalledOnce();
   });
 });
+
+describe('pointer gestures', () => {
+  const pointer = (type: string, buttons = 1) => window.dispatchEvent(Object.assign(new Event(type), { buttons }));
+  const sent = () => server.row!.snapshot.boards;
+  /** A drag that rests long enough between moves to upload each position, were it not held. */
+  async function drag() {
+    pointer('pointerdown');
+    for (const step of ['one', 'two', 'three']) {
+      pointer('pointermove');
+      edit(step);
+      await settle(2000);
+    }
+  }
+
+  it('uploads only the final position, after release', async () => {
+    await launch();
+    await drag();
+    expect(sent()).toBe(layout('cloud'));
+    pointer('pointerup', 0);
+    await settle();
+    expect(sent()).toBe(layout('three'));
+  });
+
+  it.each([
+    ['the gesture is cancelled', () => pointer('pointercancel', 0)],
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+    ['a release went unheard', () => pointer('pointermove', 0)],
+    ['the window is hidden', () => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+    }],
+  ])('sends when %s', async (_name, drop) => {
+    await launch();
+    await drag();
+    drop();
+    await settle();
+    expect(sent()).toBe(layout('three'));
+  });
+
+  it('sends anyway if the pointer never comes up', async () => {
+    const { MAX_HOLD_MS } = await import('./library');
+    await launch();
+    await drag();
+    await settle(MAX_HOLD_MS);
+    expect(sent()).toBe(layout('three'));
+  });
+
+  it('sends on the next launch after closing mid-drag', async () => {
+    await launch();
+    await drag();
+    expect(sent()).toBe(layout('cloud'));
+    await launch();
+    await settle();
+    expect(sent()).toBe(layout('three'));
+  });
+});
