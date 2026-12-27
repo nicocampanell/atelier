@@ -20,6 +20,7 @@ import { useRecentSearches } from './useRecentSearches';
 import { useRecentlyViewed } from './useRecentlyViewed';
 import { runPilotSearch, stableMerge, warmSearch } from './pilotSearch';
 import { meaningfulText } from './meaningfulText';
+import { MoreTiles, useTilePages } from './tilePages';
 import './search.css';
 
 /** Tags with their counts, most used first. */
@@ -304,6 +305,7 @@ export function SearchBar({
       : moved >= 0 ? moved
         : Math.min(active?.index ?? (filtersActive ? 0 : -1), items.length - 1);
   const activeItem = activeIndex >= 0 ? items[activeIndex] : undefined;
+  const [tileCount, moreTiles] = useTilePages(`${open}\n${deferredQuery}\n${tags.join('\n')}`, activeIndex + 1);
 
   // Keep the active tile visible.
   useEffect(() => {
@@ -620,7 +622,7 @@ export function SearchBar({
                       role="listbox"
                       aria-label="Results"
                     >
-                      {results.map(renderTile)}
+                      {results.slice(0, tileCount).map(renderTile)}
                     </div>
                   ) : (
                     <div className="sr-empty" id="sr-results">
@@ -630,6 +632,7 @@ export function SearchBar({
                       </button>
                     </div>
                   )}
+                  {results.length > tileCount && <MoreTiles key={tileCount} onNear={moreTiles} />}
                 </section>
               ) : (
                 showViewed && (
