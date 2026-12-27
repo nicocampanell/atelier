@@ -118,7 +118,10 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
       setImgGone(false);
     };
   }, [lowDetail]);
-  const plain = !!lowDetail && imgGone;
+  // A card mounted already far out has no visible image to fade out: don't create one at all.
+  const [bornFar, setBornFar] = useState(!!lowDetail);
+  if (bornFar && !lowDetail) setBornFar(false);
+  const plain = !!lowDetail && (bornFar || imgGone);
 
   if (!ref) {
     if (!item.boardId) return null;
