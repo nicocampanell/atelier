@@ -23,7 +23,8 @@ const uid = '12345678-1234-1234-1234-123456789abc';
 const key = (name: string) => `${name}.${uid}`;
 type Row = { revision: string; snapshot: { version: 1; boards: string | null; seen: null; refs: Record<string, unknown>[]; missing?: string[] } };
 
-const server = { row: null as Row | null, offline: false, loseReply: false, noPatch: false };
+const server = { row: null as Row | null, offline: false, loseReply: false, noPatch: false, badMerge: false };
+let rpcCalls = 0;
 const patches: { fields: Record<string, unknown>; upsert: { id: string }[]; remove: string[] }[] = [];
 const upload = vi.fn(async (_path: string) => ({ error: null }));
 const remove = vi.fn(async (_paths: string[]) => ({ error: server.offline ? new Error('offline') : null }));
@@ -48,10 +49,12 @@ const client = {
     };
     return query;
   },
-  rpc: async (_fn: string, args: { expected: string; next: string; fields: Record<string, unknown>; upsert: { id: string }[]; remove: string[] }) => {
+  rpc: async (_fn: string, args: { expected: string; next: string; fields: Record<string, unknown>; upsert: { id: string }[]; remove: string[]; ids_hash: string }) => {
     if (server.offline) return { data: null, error: { code: '', message: 'offline' } };
+    rpcCalls++;
     if (server.noPatch) return { data: null, error: { code: 'PGRST202', message: 'no such function' } };
     if (server.row?.revision !== args.expected) return { data: null, error: null };
+    if (server.badMerge) return { data: null, error: { code: 'P0001', message: 'does not match' } };
     patches.push(structuredClone(args));
     const held = server.row.snapshot.refs as { id: string }[];
     const changed = new Map(args.upsert.map(r => [r.id, r]));
@@ -82,7 +85,13 @@ async function launch() {
   await openLibrary(client, uid, report);
   return import('../refs/store');
 }
-const settle = (ms = 1000) => vi.advanceTimersByTimeAsync(ms);
+const realTimeout = setTimeout;
+/** Also lets real time pass once: hashing resolves off the fake clock. */
+async function settle(ms = 1000) {
+  await vi.advanceTimersByTimeAsync(ms);
+  await new Promise(resolve => realTimeout(resolve, 5));
+  await vi.advanceTimersByTimeAsync(0);
+}
 function edit(name: string) {
   localStorage.setItem(key('atelier.boards.v1'), layout(name));
   window.dispatchEvent(new Event('atelier-board-save'));
@@ -93,8 +102,9 @@ beforeEach(() => {
   localStorage.clear();
   db.blobs.clear();
   db.meta.clear();
-  Object.assign(server, { row: cloud(), offline: false, loseReply: false, noPatch: false });
+  Object.assign(server, { row: cloud(), offline: false, loseReply: false, noPatch: false, badMerge: false });
   patches.length = 0;
+  rpcCalls = 0;
   upload.mockClear(); remove.mockClear(); report.mockClear(); reload.mockClear();
   vi.stubGlobal('location', { reload });
   const add = window.addEventListener.bind(window);
@@ -268,13 +278,18 @@ describe('partial uploads', () => {
     expect(server.row!.snapshot.refs.map(r => r.id)).toEqual(['u-new', 'u-a', 'u-b', 'u-c']);
   });
 
-  it('fall back to the whole library where the function is missing', async () => {
-    server.noPatch = true;
+  it.each(['noPatch', 'badMerge'] as const)('fall back to the whole library on %s', async (refusal) => {
+    server[refusal] = true;
     await launch();
     edit('moved');
     await settle();
     expect(server.row!.snapshot.boards).toBe(layout('moved'));
     expect(localStorage.getItem(key('atelier.pending'))).toBeNull();
+    edit('again');
+    await settle();
+    expect(server.row!.snapshot.boards).toBe(layout('again'));
+    // A missing function is asked for once; a refused merge only costs that one edit.
+    expect(rpcCalls).toBe(refusal === 'noPatch' ? 1 : 2);
   });
 
   it('stop at another device’s write', async () => {

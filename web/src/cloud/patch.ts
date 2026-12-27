@@ -28,3 +28,10 @@ export function diff(base: Snapshot, next: Snapshot): Patch | null {
   if (order.length !== next.refs.length || order.some((r, i) => r.id !== next.refs[i].id)) return null;
   return { fields, upsert, remove };
 }
+
+/** What the server's merged records must hash to, or it writes nothing. */
+export async function idsHash(refs: Row[]): Promise<string> {
+  const bytes = new TextEncoder().encode(refs.map(r => r.id).join('\n'));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}

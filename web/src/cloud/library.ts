@@ -2,13 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { accountKey, beforeHydration, setAccount } from './account';
 import { clearMediaDeletes, configureMedia, flushMediaDeletes, hasCloudMedia, markMediaUploaded, trimCloudOriginals, uploadMedia } from '../refs/cloudMedia';
 import { blobStore } from '../refs/idb';
-import { diff } from './patch';
+import { diff, idsHash } from './patch';
 
 type Row = ReturnType<typeof import('../refs/store').cloudRecords>[number];
 /** `missing` lists media whose files are not in Storage, although their metadata is. */
 type Snapshot = { version: 1; boards: string | null; seen: string | null; refs: Row[]; missing?: string[] };
 const media = (rows: Row[]) => rows.filter(r => r.kind === 'image' || r.kind === 'video').map(r => r.id);
 export class Conflict extends Error {}
+/** Servers without the patch function: not asked again, so edits are not uploaded twice. */
+const wholeOnly = new WeakSet<SupabaseClient>();
 
 const inCloud = (s: Snapshot) => {
   // Snapshots written before `missing` existed only ever had the files of ready references uploaded.
@@ -26,15 +28,17 @@ function missingNotice(rows: Row[]): string {
 
 /** `base` is the snapshot stored at `revision`, when known: then only the difference is uploaded. */
 export async function commit(client: SupabaseClient, uid: string, revision: string | null, snapshot: Snapshot, next: string = crypto.randomUUID(), base: Snapshot | null = null) {
-  const patch = revision && base && diff(base, snapshot);
+  const patch = revision && base && !wholeOnly.has(client) && diff(base, snapshot);
   if (patch) {
-    const { data, error } = await client.rpc('patch_desktop_library', { expected: revision, next, ...patch });
+    const { data, error } = await client.rpc('patch_desktop_library', { expected: revision, next, ...patch, ids_hash: await idsHash(snapshot.refs) });
     if (!error) {
       if (!data) throw new Conflict();
       return next;
     }
-    // A code means the server refused and wrote nothing, e.g. it has no such function yet: send it all.
+    // A code means the server refused and wrote nothing (no such function yet, or its merge
+    // would not match ours): send it all.
     if (!error.code) throw error;
+    if (error.code === 'PGRST202') wholeOnly.add(client);
   }
   const table = client.from('desktop_library');
   const row = { revision: next, snapshot };
