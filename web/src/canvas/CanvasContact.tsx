@@ -25,12 +25,15 @@ function LiquidOutline({ boxes, zoom }: { boxes: Group['boxes']; zoom: number })
   );
 }
 
+/**
+ * Resting groups share one path. A path each makes Chromium composite every
+ * non-scaling stroke separately, at hundreds of ms a frame on a few hundred cards.
+ */
 export function CanvasContact({ groups, zoom }: { groups: readonly Group[]; zoom: number }) {
   return (
     <svg className="group-outlines" aria-hidden="true">
-      {groups.map(group => group.liquid
-        ? <LiquidOutline key={group.id} boxes={group.boxes} zoom={zoom} />
-        : <path key={group.id} className="group-outline" data-connected-group={group.id} d={outlinePath(group.boxes)} />)}
+      {groups.map(group => group.liquid && <LiquidOutline key={group.id} boxes={group.boxes} zoom={zoom} />)}
+      <path className="group-outline" d={groups.map(group => group.liquid ? '' : outlinePath(group.boxes)).join('')} />
     </svg>
   );
 }
