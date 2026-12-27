@@ -40,6 +40,17 @@
   will-change: transform;
 }
 
+/* One hit-testable box behind every card, painting nothing. WebKit rebuilds the world layer's event region from each
+   hit-testable box; with this one first, every card falls inside it instead of growing a region of thousands of rects,
+   which took hundreds of ms per frame while zooming a large board. Canvas renders it for 200+ mounted cards only:
+   on a near-empty board it makes WebKit back the blank area with tiles (~90 MB). */
+.canvas-cover {
+  position: absolute;
+  inset: -60000px auto auto -60000px;
+  width: 120000px;
+  height: 120000px;
+}
+
 .canvas-chrome {
   position: absolute;
   inset: 0;
