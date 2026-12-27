@@ -29,6 +29,10 @@ pub struct Video {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Item { pub id: String, pub kind: Kind, pub text: String }
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     /// Deletes this account's index. Handled here; the worker never sees it.
@@ -36,6 +40,8 @@ pub enum Request {
     /// Loads the text model ahead of the first query.
     Warm {},
     Reconcile { ids: Vec<String> },
+    /// Which of these still need an `index` request. Carries no media.
+    Stale { items: Vec<Item> },
     Search {
         query: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,6 +73,8 @@ pub fn valid(request: &Request) -> bool {
     match request {
         Request::Clear {} | Request::Warm {} => true,
         Request::Reconcile { ids } => ids.len() <= 100_000 && ids.iter().all(|id| valid_id(id)),
+        Request::Stale { items } => items.len() <= 1000
+            && items.iter().all(|i| valid_id(&i.id) && i.text.encode_utf16().count() <= 8192),
         Request::Search { query, query_id, .. } => query.encode_utf16().count() <= 1024
             && query_id.as_ref().is_none_or(|q| q.len() <= 64 && q.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')),
         Request::Index { id, kind, text, bytes, video } => valid_id(id)
@@ -213,6 +221,9 @@ mod tests {
         assert!(parse(r#"{"op":"search","query":"dog"}"#));
         assert!(parse(r#"{"op":"reconcile","ids":["u-a1"]}"#));
         assert!(parse(r#"{"op":"index","id":"u-a1","kind":"image","text":"x","bytes":[0,255]}"#));
+        assert!(parse(r#"{"op":"stale","items":[{"id":"u-a1","kind":"image","text":"x"}]}"#));
+        assert!(!parse(r#"{"op":"stale","items":[{"id":"../x","kind":"image","text":"x"}]}"#));
+        assert!(!parse(r#"{"op":"stale","items":[{"id":"u-a1","kind":"image","text":"x","bytes":[1]}]}"#));
         assert!(parse(r#"{"op":"clear"}"#));
         assert!(!parse(r#"{"op":"clear","path":"/etc"}"#));
         assert!(!parse(r#"{"op":"prepare"}"#));

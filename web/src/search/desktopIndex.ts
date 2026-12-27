@@ -7,15 +7,36 @@ import type { Reference } from '../types';
 // Original files are immutable for a reference ID. Note edits only invalidate text.
 export function startIndex() {
   const api = window.atelierSearch ?? window.atelierDesktop!;
+  // What this page knows to be indexed. The pilot's index is asked about everything else, so a
+  // relaunch sends no media for items it already holds.
   const done = new Map<string,string>();
+  const asked = new Set<string>();
   let running = false;
   let pending = false;
-  async function index(ref: Reference) {
-    const { id, kind } = ref;
+  function searchText(ref: Reference) {
     let text = meaningfulText(ref).join('\n').slice(0,8192);
     // The pilot's Rust bridge rejects a request holding half a surrogate pair (the cut above can
     // make one). U+FFFD is what Node hashed and embedded for it, so stored vectors stay valid.
     if (window.atelierSearch) text = text.replace(/\p{Surrogate}/gu, '\uFFFD');
+    return text;
+  }
+  async function skipIndexed(refs: Reference[]) {
+    const pilot = window.atelierSearch;
+    if (!pilot) return;
+    const unknown = refs.filter(r => !done.has(r.id) && !asked.has(r.id));
+    // The bridge limits a request to 1000 items, and searches queue between requests.
+    for (let i = 0; i < unknown.length; i += 500) {
+      const items = unknown.slice(i, i + 500).map(r => ({ id: r.id, kind: r.kind, text: searchText(r) }));
+      const stale = new Set(await pilot.embed({ op: 'stale', items }));
+      for (const { id, text } of items) {
+        if (stale.has(id)) asked.add(id);
+        else done.set(id, text);
+      }
+    }
+  }
+  async function index(ref: Reference) {
+    const { id, kind } = ref;
+    const text = searchText(ref);
     if (done.get(id) === text) return;
     const row = { op:'index' as const, id, kind, text };
     let payload: Parameters<typeof api.embed>[0] = row;
@@ -50,7 +71,10 @@ export function startIndex() {
         const {list, byId} = refsStore.getSnapshot();
         const ready = list.filter(r => r.userAdded && r.status === 'ready' && !r.ink);
         for (const id of done.keys()) if (!byId[id]) done.delete(id);
+        for (const id of asked) if (!byId[id]) asked.delete(id);
         await api.embed({op:'reconcile', ids:ready.map(r=>r.id)});
+        // If the question fails, everything is sent, and the worker skips what it has.
+        await skipIndexed(ready).catch(() => {});
         for (const ref of ready) {
           if (pending) break;
           try { await index(ref); }

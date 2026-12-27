@@ -16,7 +16,7 @@ const ref = (patch: Partial<Reference>): Reference => ({
 });
 
 async function indexed(item: Reference) {
-  const embed = vi.fn().mockResolvedValue([]);
+  const embed = vi.fn(async (input: { op: string; text?: string; bytes?: Uint8Array }) => input.op === 'stale' ? [item.id] : []);
   vi.stubGlobal('atelierSearch', { embed, onRetryIndex: vi.fn() });
   vi.spyOn(refsStore, 'getSnapshot').mockReturnValue({ list: [item], byId: { [item.id]: item } });
   vi.spyOn(refsStore, 'subscribe').mockReturnValue(() => {});
