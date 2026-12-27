@@ -25,6 +25,15 @@ describe('connectedGroups', () => {
     expect(at(6, ['a', 'b']).every(g => !g.liquid)).toBe(true);
     expect(at(6).map(g => g.liquid)).toEqual([false, false]);
   });
+  it('still joins cards far apart in x order or listed out of it', () => {
+    // A wide banner reaches a card whose left edge is many cards to the right of its own.
+    const row = Array.from({ length: 20 }, (_, i) => box(`n${i}`, i * 300, 500));
+    const groups = connectedGroups([box('z', 5800, 106), ...row, box('banner', 0, 0, 6000, 100)]);
+    expect(groups.find((g) => g.boxes.length > 1)?.boxes.map((b) => b.id)).toEqual(['banner', 'z']);
+    expect(groups).toHaveLength(21);
+    // Right to left, and farther than a docking gap but close enough to share a filter while dragged.
+    expect(connectedGroups([box('b', 160, 0), box('a', 0, 0)], new Set(['b']), 0.1)).toMatchObject([{ id: 'a', liquid: true }]);
+  });
 });
 
 describe('outlinePath', () => {
