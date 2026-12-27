@@ -19,6 +19,7 @@ lcms2 = "6" # The colour engine libvips uses, so wide-gamut photos convert the s
 realfft = "3"
 regex = "1"
 sha2 = "0.10"
+base64 = "0.22"
 objc2 = { version = "0.6", optional = true }
 
 [features]

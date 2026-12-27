@@ -4,6 +4,7 @@ import { supabase } from '../auth/supabase';
 import { SignIn } from '../auth/SignIn';
 import { openLibrary } from './library';
 import { startExtensionInbox } from './extensionInbox';
+import { toWire } from './wire';
 import '../index.css';
 
 const root = createRoot(document.getElementById('root')!);
@@ -76,9 +77,7 @@ async function start() {
     async embed(input) {
       const bridge = window.__TAURI_INTERNALS__;
       if (!bridge || signingOut) throw new Error('Local search unavailable');
-      const payload = JSON.parse(JSON.stringify(input, (_, value) =>
-        value instanceof Uint8Array || value instanceof Float32Array ? Array.from(value) : value));
-      return bridge.invoke('local_inference', { userId, input: payload });
+      return bridge.invoke('local_inference', { userId, input: toWire(input) });
     },
   };
   const { default: App } = await import('../App');
