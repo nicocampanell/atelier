@@ -8,6 +8,8 @@ import type { Reference } from '../types';
 export function startIndex() {
   const api = window.atelierSearch ?? window.atelierDesktop!;
   const done = new Map<string,string>();
+  // The IDs last reconciled. Rows are only added for these, so the same set has nothing to drop.
+  let reconciled: string | undefined;
   let running = false;
   let pending = false;
   async function index(ref: Reference) {
@@ -50,7 +52,12 @@ export function startIndex() {
         const {list, byId} = refsStore.getSnapshot();
         const ready = list.filter(r => r.userAdded && r.status === 'ready' && !r.ink);
         for (const id of done.keys()) if (!byId[id]) done.delete(id);
-        await api.embed({op:'reconcile', ids:ready.map(r=>r.id)});
+        // The store notifies for every loaded thumbnail; a large library's ID list is ~200 KB.
+        const keep = ready.map(r=>r.id);
+        if (keep.join() !== reconciled) {
+          await api.embed({op:'reconcile', ids:keep});
+          reconciled = keep.join();
+        }
         for (const ref of ready) {
           if (pending) break;
           try { await index(ref); }
