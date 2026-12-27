@@ -39,3 +39,24 @@ it('sends the pilot no half surrogate pairs, which its bridge rejects', async ()
   const sent = embed.mock.calls.find(([input])=>input.op==='index')![0].text;
   expect(sent).toBe('x'.repeat(8191) + '\uFFFD');
 });
+
+it('indexes an item again after it leaves and returns to ready', async () => {
+  const ref = {...REFERENCES[0], id:'u-again', userAdded:true, status:'ready' as const, kind:'note' as const};
+  const embed = vi.fn().mockResolvedValue([]);
+  const onRetryIndex = vi.fn();
+  vi.stubGlobal('atelierDesktop', {embed, onRetryIndex});
+  const show = (status: 'ready' | 'failed') => {
+    const current = {...ref, status};
+    vi.spyOn(refsStore,'getSnapshot').mockReturnValue({list:[current],byId:{[ref.id]:current}});
+  };
+  vi.spyOn(refsStore,'subscribe').mockReturnValue(()=>{});
+  const indexed = () => embed.mock.calls.filter(([input])=>input.op==='index').length;
+  show('ready');
+  startIndex();
+  await vi.waitFor(()=>expect(indexed()).toBe(1));
+  show('failed');
+  await onRetryIndex.mock.calls[0][0]();
+  show('ready');
+  await onRetryIndex.mock.calls[0][0]();
+  expect(indexed()).toBe(2);
+});

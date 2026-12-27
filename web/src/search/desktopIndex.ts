@@ -47,10 +47,12 @@ export function startIndex() {
     try {
       while (pending) {
         pending = false;
-        const {list, byId} = refsStore.getSnapshot();
+        const {list} = refsStore.getSnapshot();
         const ready = list.filter(r => r.userAdded && r.status === 'ready' && !r.ink);
-        for (const id of done.keys()) if (!byId[id]) done.delete(id);
-        await api.embed({op:'reconcile', ids:ready.map(r=>r.id)});
+        // Reconciling drops everything else from the index, so it must be sent again if it returns.
+        const ids = new Set(ready.map(r=>r.id));
+        for (const id of done.keys()) if (!ids.has(id)) done.delete(id);
+        await api.embed({op:'reconcile', ids:[...ids]});
         for (const ref of ready) {
           if (pending) break;
           try { await index(ref); }
