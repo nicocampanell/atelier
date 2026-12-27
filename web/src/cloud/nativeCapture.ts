@@ -9,13 +9,23 @@ export interface PendingCapture {
   pngBase64?: string;
 }
 
+/** The native decoder where WebKit has it; a callback per byte took 40 ms on a Retina screenshot. */
+function decodeBase64(text: string): Uint8Array {
+  const native = (Uint8Array as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (native) return native(text);
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export function toDesktopCapture(item: PendingCapture): DesktopCapture {
   const { id, title, body, pngBase64 } = item;
   const source = item.source === 'figma' ? 'Figma' : 'Slack';
   const url = item.url?.startsWith('https://') ? item.url : undefined;
   if (!pngBase64) return { id, title, source, url, kind: 'note', text: body };
   if (pngBase64.length > 4 * Math.ceil(25 * 1024 * 1024 / 3)) throw new Error('Capture exceeds 25 MB.');
-  const bytes = Uint8Array.from(atob(pngBase64), c => c.charCodeAt(0));
+  const bytes = decodeBase64(pngBase64);
   return { id, title, source, url, kind: 'image', bytes, text: body };
 }
 

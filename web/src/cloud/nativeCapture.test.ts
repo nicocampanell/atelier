@@ -51,3 +51,12 @@ it('wakes an idle queue and ignores notifications after teardown', async () => {
   await vi.advanceTimersByTimeAsync(30000);
   expect(invoke).toHaveBeenCalledTimes(2);
 });
+
+it.each(['native', 'loop'])('decodes every byte value (%s decoder)', (decoder) => {
+  const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const native = vi.fn(() => bytes);
+  vi.stubGlobal('Uint8Array', Object.assign(Uint8Array, { fromBase64: decoder === 'native' ? native : undefined }));
+  const out = toDesktopCapture({ id: 'a', title: 'Frame', source: 'figma', pngBase64: btoa(String.fromCharCode(...bytes)) });
+  expect([...out.bytes!]).toEqual([...bytes]);
+  expect(native).toHaveBeenCalledTimes(decoder === 'native' ? 1 : 0);
+});
