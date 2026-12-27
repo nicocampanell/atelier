@@ -23,7 +23,8 @@ const uid = '12345678-1234-1234-1234-123456789abc';
 const key = (name: string) => `${name}.${uid}`;
 type Row = { revision: string; snapshot: { version: 1; boards: string | null; seen: null; refs: Record<string, unknown>[]; missing?: string[] } };
 
-const server = { row: null as Row | null, offline: false, loseReply: false };
+const server = { row: null as Row | null, offline: false, loseReply: false, noPatch: false };
+const patches: { fields: Record<string, unknown>; upsert: { id: string }[]; remove: string[] }[] = [];
 const upload = vi.fn(async (_path: string) => ({ error: null }));
 const remove = vi.fn(async (_paths: string[]) => ({ error: server.offline ? new Error('offline') : null }));
 const client = {
@@ -46,6 +47,19 @@ const client = {
       },
     };
     return query;
+  },
+  rpc: async (_fn: string, args: { expected: string; next: string; fields: Record<string, unknown>; upsert: { id: string }[]; remove: string[] }) => {
+    if (server.offline) return { data: null, error: { code: '', message: 'offline' } };
+    if (server.noPatch) return { data: null, error: { code: 'PGRST202', message: 'no such function' } };
+    if (server.row?.revision !== args.expected) return { data: null, error: null };
+    patches.push(structuredClone(args));
+    const held = server.row.snapshot.refs as { id: string }[];
+    const changed = new Map(args.upsert.map(r => [r.id, r]));
+    const refs = [...args.upsert.filter(r => !held.some(h => h.id === r.id)),
+      ...held.filter(h => !args.remove.includes(h.id)).map(h => changed.get(h.id) ?? h)];
+    server.row = structuredClone({ revision: args.next, snapshot: { ...server.row.snapshot, ...args.fields, refs } });
+    if (server.loseReply) { server.loseReply = false; return { data: null, error: { code: '', message: 'connection lost' } }; }
+    return { data: args.next, error: null };
   },
   storage: { from: () => ({ upload, remove, download: async () => ({ data: null, error: new Error('none') }) }) },
 } as unknown as SupabaseClient;
@@ -79,7 +93,8 @@ beforeEach(() => {
   localStorage.clear();
   db.blobs.clear();
   db.meta.clear();
-  Object.assign(server, { row: cloud(), offline: false, loseReply: false });
+  Object.assign(server, { row: cloud(), offline: false, loseReply: false, noPatch: false });
+  patches.length = 0;
   upload.mockClear(); remove.mockClear(); report.mockClear(); reload.mockClear();
   vi.stubGlobal('location', { reload });
   const add = window.addEventListener.bind(window);
@@ -230,5 +245,44 @@ describe('removed media', () => {
     server.offline = false;
     await settle(15000);
     expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe('partial uploads', () => {
+  it('send only what changed', async () => {
+    // As the app writes them, so nothing differs after loading.
+    const stored = (id: string) => ref(id, { kind: 'note', body: id, tags: [], userAdded: true });
+    server.row = cloud([stored('u-a'), stored('u-b'), stored('u-c')]);
+    await launch();
+    edit('warm-up'); // the store may fill in fields on load, which the first write carries
+    await settle();
+    patches.length = 0;
+    edit('moved');
+    await settle();
+    expect(patches).toEqual([expect.objectContaining({ fields: expect.objectContaining({ boards: layout('moved') }), upsert: [], remove: [] })]);
+    const { refsInternal } = await import('../refs/store');
+    refsInternal.add(ref('u-new') as never);
+    await settle();
+    expect(patches[1].upsert.map(r => r.id)).toEqual(['u-new']);
+    expect(patches[1].fields).not.toHaveProperty('boards');
+    expect(server.row!.snapshot.refs.map(r => r.id)).toEqual(['u-new', 'u-a', 'u-b', 'u-c']);
+  });
+
+  it('fall back to the whole library where the function is missing', async () => {
+    server.noPatch = true;
+    await launch();
+    edit('moved');
+    await settle();
+    expect(server.row!.snapshot.boards).toBe(layout('moved'));
+    expect(localStorage.getItem(key('atelier.pending'))).toBeNull();
+  });
+
+  it('stop at another device’s write', async () => {
+    await launch();
+    server.row = cloud([ref('u-theirs')], 'other-device');
+    edit('mine');
+    await settle();
+    expect(server.row.revision).toBe('other-device');
+    expect(report.mock.lastCall![0]).toContain('Another device');
   });
 });

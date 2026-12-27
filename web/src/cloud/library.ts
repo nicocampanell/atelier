@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { accountKey, beforeHydration, setAccount } from './account';
 import { clearMediaDeletes, configureMedia, flushMediaDeletes, hasCloudMedia, markMediaUploaded, trimCloudOriginals, uploadMedia } from '../refs/cloudMedia';
 import { blobStore } from '../refs/idb';
+import { diff } from './patch';
 
 type Row = ReturnType<typeof import('../refs/store').cloudRecords>[number];
 /** `missing` lists media whose files are not in Storage, although their metadata is. */
@@ -23,7 +24,18 @@ function missingNotice(rows: Row[]): string {
   return `Synced, but some files aren’t in the cloud: ${names.slice(0, 3).join(', ')}${more}.`;
 }
 
-export async function commit(client: SupabaseClient, uid: string, revision: string | null, snapshot: Snapshot, next: string = crypto.randomUUID()) {
+/** `base` is the snapshot stored at `revision`, when known: then only the difference is uploaded. */
+export async function commit(client: SupabaseClient, uid: string, revision: string | null, snapshot: Snapshot, next: string = crypto.randomUUID(), base: Snapshot | null = null) {
+  const patch = revision && base && diff(base, snapshot);
+  if (patch) {
+    const { data, error } = await client.rpc('patch_desktop_library', { expected: revision, next, ...patch });
+    if (!error) {
+      if (!data) throw new Conflict();
+      return next;
+    }
+    // A code means the server refused and wrote nothing, e.g. it has no such function yet: send it all.
+    if (!error.code) throw error;
+  }
   const table = client.from('desktop_library');
   const row = { revision: next, snapshot };
   const request = revision ? table.update(row).eq('user_id', uid).eq('revision', revision)
@@ -56,6 +68,8 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
     localStorage.removeItem(attempted);
   }
   let revision = localStorage.getItem(base);
+  /** The snapshot the cloud holds at `revision`, when this session knows it. */
+  let remote: Snapshot | null = null;
   if (error && !data && !revision && !dirty) throw error;
   const cached = await blobStore.metaAll() as Row[] | null;
   if (!cached) throw new Error('Local storage unavailable');
@@ -81,6 +95,7 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
         else localStorage.setItem(key, value);
       }
       revision = data.revision;
+      remote = saved;
       localStorage.setItem(base, data.revision);
       localStorage.removeItem(attempted);
       localStorage.removeItem(chosen);
@@ -124,7 +139,8 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
       const next = localStorage.getItem(attempted) ?? crypto.randomUUID();
       localStorage.setItem(attempted, next);
       try {
-        await commit(client, uid, revision, current, next);
+        await commit(client, uid, revision, current, next, remote);
+        remote = current;
         return accept(next);
       } catch (err) {
         if (!(err instanceof Conflict)) throw err;
@@ -132,7 +148,9 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
         if (row.error) throw row.error;
         if (row.data?.revision !== next) throw err;
         // An earlier try with this revision did land. Build on it and send the current edits.
+        // What it held is unknown here, so the next write is a whole one.
         accept(next);
+        remote = null;
       }
     }
   }
@@ -150,7 +168,8 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
         for (const ref of current.refs) await uploadMedia(ref);
         if (start !== generation) return;
         const confirmed = media(current.refs).filter(hasCloudMedia);
-        await push({ ...current, missing: media(current.refs).filter(id => !hasCloudMedia(id)) });
+        // Parsed back so later changes to these records cannot alter what is remembered as sent.
+        await push({ ...JSON.parse(encoded) as Snapshot, missing: media(current.refs).filter(id => !hasCloudMedia(id)) });
         previous = encoded;
         markMediaUploaded(confirmed);
         localStorage.setItem(accountKey('atelier.confirmed'), JSON.stringify(confirmed));
