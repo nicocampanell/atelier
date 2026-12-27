@@ -110,6 +110,11 @@
   will-change: transform;
   cursor: grabbing;
 }
+/* While a card is dragged its group outline changes every step, and that outline SVG spans the whole
+   board. With the cards on their own layer, WebKit redraws the outlines without repainting every card. */
+.board-layer:has(.is-lifted) {
+  will-change: transform;
+}
 /* The block box is the card itself: no invisible gutter, so docked neighbours never steal each other's clicks.
    Selection is drawn by the overlay; only keyboard focus rings the block. */
 .block:focus-visible {
