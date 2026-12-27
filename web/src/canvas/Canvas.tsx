@@ -177,6 +177,8 @@ const NOOP_HANDLERS: BlockHandlers = {
 
 const hasRef = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(REF_DRAG_MIME);
 
+/** Mounted cards from which the world gets its covering box (.canvas-cover in canvas.css). */
+const COVER_AT = 200;
 /** Zoomed past this, blocks swap their thumbnail for the full-size image. */
 const HI_RES_ZOOM = 1.5;
 /** Zoomed out past this (cards are a few dozen px), image blocks become plain color boxes. */
@@ -682,6 +684,8 @@ export function Canvas({
 
   const dropTiles = useMemo(() => [...main.items, ...tileItems], [main.items, tileItems]);
   const selectedItems = board.items.filter((i) => board.selected.has(i.id));
+  const mainShown = overview ? culled(main.items, win, keep) : [];
+  const boardShown = showBoard ? culled(baseBoard.items, win, keep) : [];
 
   return (
     <div
@@ -718,13 +722,14 @@ export function Canvas({
         onFocus={(e) => setFocusedId((e.target as HTMLElement).closest<HTMLElement>('[data-block]')?.dataset.block ?? null)}
         onBlur={() => setFocusedId(null)}
       >
+        {mainShown.length + boardShown.length >= COVER_AT && <div className="canvas-cover" />}
         {/* Group outlines sit under both card layers, and cross-fade with the board's cards. */}
         <div className="contact-layer" data-fade={layerFade}>
           <CanvasContact groups={visibleGroups} zoom={outlineZoom} />
         </div>
         {overview && (
           <BoardsOverview {...overview} camera={camera} drop={folder}>
-            {culled(main.items, win, keep).map((item) => (
+            {mainShown.map((item) => (
               <Block
                 key={item.id}
                 item={item}
@@ -741,7 +746,7 @@ export function Canvas({
         )}
         {showBoard && (
           <div className="board-layer" data-fade={boardFade ?? undefined} inert={busy || undefined}>
-            {culled(baseBoard.items, win, keep).map((item) => (
+            {boardShown.map((item) => (
               <Block
                 key={item.id}
                 item={item}
