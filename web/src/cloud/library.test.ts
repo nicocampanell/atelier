@@ -23,19 +23,24 @@ const uid = '12345678-1234-1234-1234-123456789abc';
 const key = (name: string) => `${name}.${uid}`;
 type Row = { revision: string; snapshot: { version: 1; boards: string | null; seen: null; refs: Record<string, unknown>[]; missing?: string[] } };
 
-const server = { row: null as Row | null, offline: false, loseReply: false };
+const server = { row: null as Row | null, offline: false, loseReply: false, hung: false };
 const upload = vi.fn(async (_path: string) => ({ error: null }));
 const remove = vi.fn(async (_paths: string[]) => ({ error: server.offline ? new Error('offline') : null }));
 const client = {
   from: () => {
     const filters: Record<string, string> = {};
     let write: { kind: 'update' | 'insert'; value: Row } | undefined;
+    let limit: AbortSignal | undefined;
     const query = {
       select: () => query,
       update: (value: Row) => { write = { kind: 'update', value }; return query; },
       insert: (value: Row) => { write = { kind: 'insert', value }; return query; },
       eq: (column: string, value: string) => { filters[column] = value; return query; },
+      abortSignal: (signal: AbortSignal) => { limit = signal; return query; },
       maybeSingle: async () => {
+        if (server.hung) return new Promise<{ data: null; error: unknown }>((resolve) => {
+          limit?.addEventListener('abort', () => resolve({ data: null, error: limit!.reason }));
+        });
         if (server.offline) return { data: null, error: new Error('offline') };
         if (!write) return { data: structuredClone(server.row), error: null };
         if (write.kind === 'insert' && server.row) return { data: null, error: { code: '23505' } };
@@ -79,7 +84,7 @@ beforeEach(() => {
   localStorage.clear();
   db.blobs.clear();
   db.meta.clear();
-  Object.assign(server, { row: cloud(), offline: false, loseReply: false });
+  Object.assign(server, { row: cloud(), offline: false, loseReply: false, hung: false });
   upload.mockClear(); remove.mockClear(); report.mockClear(); reload.mockClear();
   vi.stubGlobal('location', { reload });
   const add = window.addEventListener.bind(window);
@@ -111,6 +116,22 @@ describe('missing originals', () => {
     const { hasCloudMedia } = await import('../refs/cloudMedia');
     expect([hasCloudMedia('u-have'), hasCloudMedia('u-remote'), hasCloudMedia('u-raw')]).toEqual([true, false, false]);
   });
+});
+
+it('opens the cached library when the server never answers, and only then gives up waiting', async () => {
+  server.row = cloud([ref('u-a')]);
+  await launch();
+  server.hung = true;
+  const controller = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  let opened: Awaited<ReturnType<typeof launch>> | undefined;
+  void launch().then((store) => { opened = store; });
+  await settle(100);
+  expect(opened).toBeUndefined();
+  controller.abort();
+  await vi.waitFor(() => expect(opened).toBeDefined());
+  expect(timeout).toHaveBeenCalledWith(15_000);
+  expect(opened!.refsStore.has('u-a')).toBe(true);
 });
 
 describe('lost replies', () => {

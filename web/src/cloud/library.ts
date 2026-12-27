@@ -34,6 +34,9 @@ export async function commit(client: SupabaseClient, uid: string, revision: stri
   return next;
 }
 
+/** How long a launch waits for the cloud when there is a local copy to open instead. */
+export const OPEN_TIMEOUT_MS = 15_000;
+
 export async function openLibrary(client: SupabaseClient, uid: string, report: (message: string) => void) {
   setAccount(uid);
   configureMedia(client, uid);
@@ -45,8 +48,11 @@ export async function openLibrary(client: SupabaseClient, uid: string, report: (
   const attempted = accountKey('atelier.attempted');
   /** The cloud row the user chose over local edits, kept until it has been applied. */
   const chosen = accountKey('atelier.chosen');
-  const read = () => client.from('desktop_library').select('revision,snapshot').eq('user_id', uid).maybeSingle();
-  const result = await read();
+  const query = () => client.from('desktop_library').select('revision,snapshot').eq('user_id', uid);
+  const read = () => query().maybeSingle();
+  // A server that never answers must not keep a cached library shut. Without one there is nothing to
+  // open, so wait. A timeout takes the same path as being offline.
+  const result = await (localStorage.getItem(base) ? query().abortSignal(AbortSignal.timeout(OPEN_TIMEOUT_MS)).maybeSingle() : read());
   const { error } = result;
   const dirty = !!localStorage.getItem(pending);
   const stored = error && !dirty ? localStorage.getItem(chosen) : null;
