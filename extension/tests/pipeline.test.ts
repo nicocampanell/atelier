@@ -42,7 +42,7 @@ async function setSettings(over: Record<string, unknown> = {}) {
       refreshToken: REFRESH,
       email: "owner@example.com",
       projectId: "p1",
-      hooks: { pinterest: true, arena: true, twitter: true, instagram: true },
+      hooks: { pinterest: true, arena: true, twitter: true, instagram: true, cosmos: true },
       ...over,
     },
   });
@@ -206,7 +206,7 @@ describe("capture state machine", () => {
   });
 
   it("drops hook captures when the site toggle is off", async () => {
-    await setSettings({ hooks: { pinterest: false, arena: true, twitter: true, instagram: true } });
+    await setSettings({ hooks: { pinterest: false, arena: true, twitter: true, instagram: true, cosmos: true } });
     mockFetch((url) => (url.endsWith("/api/projects") ? projects() : env(save({ status: "ready" }), 202)));
     const hook = page({ origin: { type: "hook", source: "pinterest" }, dedupeKey: "pinterest:pin:2" });
     expect((await run(hook)).started).toBeNull();

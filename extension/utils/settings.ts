@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   refreshToken: null,
   email: null,
   projectId: null,
-  hooks: { pinterest: true, arena: true, twitter: true, instagram: true },
+  hooks: { pinterest: true, arena: true, twitter: true, instagram: true, cosmos: true },
 };
 
 export function normalizeServerUrl(input: string): string {

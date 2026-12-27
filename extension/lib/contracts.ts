@@ -51,7 +51,7 @@ export type CaptureOrigin =
   | { type: "hook"; source: SourceId };
 
 /** Sites with bookmark hooks in this release. */
-export type SourceId = "pinterest" | "arena" | "twitter" | "instagram";
+export type SourceId = "pinterest" | "arena" | "twitter" | "instagram" | "cosmos";
 
 /**
  * Truthful client-side lifecycle shown in the toast and popup.

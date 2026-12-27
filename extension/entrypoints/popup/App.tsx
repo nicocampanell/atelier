@@ -12,6 +12,7 @@ const SITES: { id: SourceId; label: string }[] = [
   { id: "arena", label: "Are.na" },
   { id: "twitter", label: "X" },
   { id: "instagram", label: "Instagram" },
+  { id: "cosmos", label: "Cosmos" },
 ];
 
 export function App() {

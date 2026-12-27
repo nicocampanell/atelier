@@ -1,7 +1,8 @@
 // Adapted from Pond (MIT) apps/extension/sources/index.ts @ deb305e
-// Atelier: four sites only; plain host matching instead of Pond's schema package.
+// Atelier: a fixed list of sites; plain host matching instead of Pond's schema package.
 import type { SourceId } from "../lib/contracts";
 import { matches as arena } from "./arena/matches";
+import { matches as cosmos } from "./cosmos/matches";
 import { matches as instagram } from "./instagram/matches";
 import { matches as pinterest } from "./pinterest/matches";
 import { matches as twitter } from "./twitter/matches";
@@ -11,6 +12,7 @@ export const HOOK_SOURCES: Record<SourceId, { matches: readonly string[] }> = {
   arena: { matches: arena },
   twitter: { matches: twitter },
   instagram: { matches: instagram },
+  cosmos: { matches: cosmos },
 };
 
 export const HOOK_SOURCE_IDS = Object.keys(HOOK_SOURCES) as SourceId[];
