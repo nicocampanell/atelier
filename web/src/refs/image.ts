@@ -178,6 +178,18 @@ function exportCanvas(canvas: AnyCanvas, type: string, quality: number): Promise
   );
 }
 
+/**
+ * Encodes as `type`. WKWebView cannot encode WebP and hands back PNG, several times larger for
+ * photos: there, fully opaque images become JPEG when that is smaller. Transparent ones stay PNG.
+ */
+async function encode({ canvas, ctx }: { canvas: AnyCanvas; ctx: AnyContext }, type: string): Promise<Blob> {
+  const blob = await exportCanvas(canvas, type, WEBP_QUALITY);
+  if (type !== 'image/webp' || blob.type === type) return blob;
+  if (hasTransparency(ctx.getImageData(0, 0, canvas.width, canvas.height).data)) return blob;
+  const jpeg = await exportCanvas(canvas, 'image/jpeg', WEBP_QUALITY);
+  return jpeg.size < blob.size ? jpeg : blob;
+}
+
 /** Decodes, resizes and encodes an image, and samples its dominant colour. */
 export async function processImage(file: Blob): Promise<ProcessedImage> {
   const decoded = await decode(file);
@@ -193,12 +205,12 @@ export async function processImage(file: Blob): Promise<ProcessedImage> {
     const outType = file.type === 'image/png' && hasTransparency(sample) ? 'image/png' : 'image/webp';
 
     const t = fitWithin(width, height, THUMB_MAX);
-    const thumb = await exportCanvas(draw(source, t.width, t.height).canvas, animated ? 'image/webp' : outType, WEBP_QUALITY);
+    const thumb = await encode(draw(source, t.width, t.height), animated ? 'image/webp' : outType);
 
     let original: Blob = file;
     if (!animated) {
       const o = fitWithin(width, height, ORIGINAL_MAX);
-      original = await exportCanvas(draw(source, o.width, o.height).canvas, outType, WEBP_QUALITY);
+      original = await encode(draw(source, o.width, o.height), outType);
     }
     return { original, thumb, width, height, color, animated };
   } finally {
