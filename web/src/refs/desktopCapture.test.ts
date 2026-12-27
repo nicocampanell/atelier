@@ -19,6 +19,8 @@ describe('desktop capture', () => {
     expect(ref.id).toBe('u-desktop-1234');
     expect(ref.source).toBe('Screenshot');
     expect([...new Uint8Array(await addCapture.mock.calls[0][1].arrayBuffer())]).toEqual([1, 2, 3]);
+    // The captured file is what gets stored, so no resized original is encoded.
+    expect(processImage).toHaveBeenCalledWith(expect.any(Blob), { keepFile: true });
   });
 
   it('reports a storage failure and releases temporary URLs', async () => {

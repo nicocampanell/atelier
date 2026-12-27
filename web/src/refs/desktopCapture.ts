@@ -34,7 +34,7 @@ export async function saveDesktopCapture(capture: DesktopCapture): Promise<Refer
   }
   if (!capture.bytes?.length || capture.bytes.length > 25 * 1024 * 1024) throw new Error('This capture is invalid. Please try again.');
   const original = new Blob([new Uint8Array(capture.bytes)], { type: 'image/png' });
-  const processed = await processImage(original);
+  const processed = await processImage(original, { keepFile: true });
   const size = blockSize(processed.width, processed.height);
   const src = URL.createObjectURL(original);
   const thumbSrc = URL.createObjectURL(processed.thumb);

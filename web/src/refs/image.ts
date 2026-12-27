@@ -190,8 +190,12 @@ async function encode({ canvas, ctx }: { canvas: AnyCanvas; ctx: AnyContext }, t
   return jpeg.size < blob.size ? jpeg : blob;
 }
 
-/** Decodes, resizes and encodes an image, and samples its dominant colour. */
-export async function processImage(file: Blob): Promise<ProcessedImage> {
+/**
+ * Decodes, resizes and encodes an image, and samples its dominant colour. With `keepFile` the
+ * original is returned as given, for callers that store the file itself: encoding a resized copy
+ * is most of the work.
+ */
+export async function processImage(file: Blob, { keepFile = false } = {}): Promise<ProcessedImage> {
   const decoded = await decode(file);
   try {
     const { width, height, source } = decoded;
@@ -208,7 +212,7 @@ export async function processImage(file: Blob): Promise<ProcessedImage> {
     const thumb = await encode(draw(source, t.width, t.height), animated ? 'image/webp' : outType);
 
     let original: Blob = file;
-    if (!animated) {
+    if (!animated && !keepFile) {
       const o = fitWithin(width, height, ORIGINAL_MAX);
       original = await encode(draw(source, o.width, o.height), outType);
     }
