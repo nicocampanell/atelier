@@ -113,6 +113,41 @@ describe('missing originals', () => {
   });
 });
 
+describe('restore', () => {
+  it('writes only the records that differ from the local copy', async () => {
+    server.row = cloud([ref('u-a', { tags: ['x'] }), ref('u-b')]);
+    await launch();
+    const { blobStore } = await import('../refs/idb');
+    // The same records with their keys in another order, one edit, one removal.
+    const reordered = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).reverse());
+    for (const [id, row] of db.meta) db.meta.set(id, reordered(row as Record<string, unknown>) as { id: string });
+    db.meta.set('u-old', { id: 'u-old' });
+    server.row = cloud([ref('u-a', { tags: ['x'] }), ref('u-b', { title: 'renamed' })], 'r2');
+    const write = vi.spyOn(blobStore, 'metaWrite');
+    await launch();
+    expect(write.mock.calls[0]).toEqual([[expect.objectContaining({ id: 'u-b', title: 'renamed' })], ['u-old']]);
+    expect([...db.meta.keys()].sort()).toEqual(['u-a', 'u-b']);
+  });
+});
+
+it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+  ['a Blob where the cloud has an empty object', { field: {} }, { field: new Blob(['x']) }],
+  ['a Date where the cloud has an empty object', { field: {} }, { field: new Date(0) }],
+  ['a key held as undefined', {}, { src: undefined }],
+  ['null against a missing key', { field: null }, {}],
+  ['an array where the cloud has an object', { field: { 0: 'a' } }, { field: ['a'] }],
+  ['a number held as text', { field: 1 }, { field: '1' }],
+  ['a shorter list', { tags: ['a', 'b'] }, { tags: ['a'] }],
+])('rewrites a record holding %s', async (_name, inCloud, inCache) => {
+  server.row = cloud([ref('u-a', inCloud)]);
+  await launch();
+  db.meta.set('u-a', ref('u-a', inCache));
+  const { blobStore } = await import('../refs/idb');
+  const write = vi.spyOn(blobStore, 'metaWrite');
+  await launch();
+  expect(write.mock.calls[0][0]).toHaveLength(1);
+});
+
 describe('lost replies', () => {
   it('recognizes its own write on retry and sends newer edits', async () => {
     await launch();
