@@ -4,11 +4,15 @@ import type { BoardItem } from '../types';
 import { useReference } from '../refs/store';
 import { InkSvg } from '../canvas/InkSvg';
 import { previewLayout } from './geometry';
+import { previewSize, usePreviewSrc } from './previewImage';
 import './boards.css';
 
-function Mini({ item }: { item: BoardItem }) {
+function Mini({ item, scale, sharp }: { item: BoardItem; scale: number; sharp: boolean }) {
   const ref = useReference(item.refId);
   const src = ref?.thumbSrc ?? ref?.src;
+  const pictured = !!ref && !ref.ink && (ref.kind === 'image' || (ref.kind === 'link' && !!src));
+  const size = previewSize(Math.max(item.w, item.h) * scale * window.devicePixelRatio);
+  const small = usePreviewSrc(pictured ? src : undefined, size);
   if (!ref) {
     return item.boardId ? <div className="mini mini--board" style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z }} /> : null;
   }
@@ -19,13 +23,14 @@ function Mini({ item }: { item: BoardItem }) {
       </div>
     );
   }
-  const pictured = ref.kind === 'image' || (ref.kind === 'link' && !!src);
   return (
     <div
       className={`mini mini--${pictured ? 'image' : ref.kind}`}
       style={{ left: item.x, top: item.y, width: item.w, height: item.h, zIndex: item.z, background: pictured ? ref.color : undefined }}
     >
-      {pictured && src && <img className="mini__img" src={src} alt="" draggable={false} loading="eager" decoding="async" />}
+      {small && <img className="mini__img" src={small} alt="" draggable={false} loading="eager" decoding="async" />}
+      {/* The tile being zoomed into or out of gets the full thumbnail, over the small copy. */}
+      {sharp && pictured && size !== null && src?.startsWith('blob:') && <img className="mini__img" src={src} alt="" draggable={false} decoding="async" />}
       {ref.kind === 'video' && <div className="block__link"><Video size={14} aria-hidden="true" /><div className="block__link-title">{ref.title}</div></div>}
       {ref.kind === 'note' && (
         <div className="block__note">
@@ -50,7 +55,7 @@ function Mini({ item }: { item: BoardItem }) {
  * The board's items at their real coordinates, scaled by the same transform "fit to content" yields
  * for the preview box. The enter transition zooms until this scale equals the board's own fit.
  */
-function BoardPreviewImpl({ items }: { items: BoardItem[] }) {
+function BoardPreviewImpl({ items, scale = 1, sharp = false }: { items: BoardItem[]; scale?: number; sharp?: boolean }) {
   const layout = useMemo(() => previewLayout(items), [items]);
   if (!items.length) {
     return (
@@ -66,7 +71,7 @@ function BoardPreviewImpl({ items }: { items: BoardItem[] }) {
       style={{ transform: `translate(${layout.x}px, ${layout.y}px) scale(${layout.zoom})` }}
     >
       {items.map((item) => (
-        <Mini key={item.id} item={item} />
+        <Mini key={item.id} item={item} scale={layout.zoom * scale} sharp={sharp} />
       ))}
     </div>
   );

@@ -164,7 +164,7 @@ function BoardTileImpl({ meta, items, actions, renaming, focus, pulse, over }: P
       >
         <div className="tile__card" style={{ inset: FRAME_PAD - 1 }}>
           <div className="tile__preview">
-            <BoardPreview items={items} />
+            <BoardPreview items={items} sharp={focus} />
             {coverSrc && <img className="tile__cover" src={coverSrc} alt="" draggable={false} />}
           </div>
           <div className="tile__meta">
