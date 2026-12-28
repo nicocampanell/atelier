@@ -177,10 +177,13 @@ export function createApiClient(opts: ClientOptions = {}) {
     getSave: (id: string) => call<Save>(`/api/saves/${enc(id)}`),
     retrySave: (id: string) => call<Save>(`/api/saves/${enc(id)}/retry`, { method: 'POST' }),
     deleteSave: (id: string) => call<{ id: string }>(`/api/saves/${enc(id)}`, { method: 'DELETE' }),
-    async fetchAsset(id: string): Promise<Blob> {
-      const res = await send(`/api/assets/${enc(id)}`, {}, true);
+    async fetchAsset(id: string, size?: 'thumb'): Promise<Blob> {
+      const res = await send(`/api/assets/${enc(id)}${size ? '?size=thumb' : ''}`, {}, true);
       if (!res.ok) throw await errorFromResponse(res);
       return res.blob();
+    },
+    async putThumbnail(id: string, thumb: Blob): Promise<void> {
+      await call(`/api/assets/${enc(id)}`, { method: 'PUT', body: thumb, headers: { 'Content-Type': thumb.type } });
     },
   };
 }
@@ -203,6 +206,7 @@ export const getSave = defaultClient.getSave;
 export const retrySave = defaultClient.retrySave;
 export const deleteSave = defaultClient.deleteSave;
 export const fetchAsset = defaultClient.fetchAsset;
+export const putThumbnail = defaultClient.putThumbnail;
 
 // Backend connection helpers live in refs/backend.ts; re-exported here per the refs contract.
 export { connectBackend, disconnectBackend } from '../refs/backend';

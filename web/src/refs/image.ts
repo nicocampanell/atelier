@@ -221,3 +221,32 @@ export async function processImage(file: Blob, { keepFile = false } = {}): Promi
     decoded.release();
   }
 }
+
+/**
+ * A much smaller thumbnail for a large image, else null. WebP keeps transparency; WKWebView and
+ * Safari answer a WebP request with PNG, so opaque images become JPEG there.
+ */
+export async function makeThumb(blob: Blob): Promise<Blob | null> {
+  const decoded = await decode(blob);
+  try {
+    const { width, height, source } = decoded;
+    if (Math.max(width, height) <= THUMB_MAX) return null;
+    const t = fitWithin(width, height, THUMB_MAX);
+    const { canvas, ctx } = draw(source, t.width, t.height);
+    let out = await exportCanvas(canvas, 'image/webp', WEBP_QUALITY);
+    if (out.type !== 'image/webp' && !hasTransparency(ctx.getImageData(0, 0, t.width, t.height).data)) {
+      out = await exportCanvas(canvas, 'image/jpeg', WEBP_QUALITY);
+    }
+    // The server takes at most 1 MB.
+    return out.size * 2 <= blob.size && out.size <= 1024 * 1024 ? out : null;
+  } finally {
+    decoded.release();
+  }
+}
+
+/** True for a copy `makeThumb` or `processImage` scaled down, so a larger original exists. */
+export async function isDownscaled(blob: Blob): Promise<boolean> {
+  const decoded = await decode(blob);
+  decoded.release();
+  return Math.max(decoded.width, decoded.height) === THUMB_MAX;
+}

@@ -1,10 +1,16 @@
 // Upload sniffing, private Storage, and asset lookup.
 import { randomUUID } from "node:crypto";
 import { db, sbError } from "./db";
+import { ApiError } from "./http";
 import { getServiceClient } from "./supabase";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const BUCKET = "atelier-assets";
+export const MAX_THUMB_BYTES = 1024 * 1024;
+/** Matches THUMB_MAX in web/src/refs/image.ts. */
+const MAX_THUMB_SIDE = 640;
+/** A downscaled copy lives beside its original; no column records it. */
+const thumbKey = (key: string) => `${key}.thumb`;
 
 export interface Sniffed {
   kind: "image" | "file" | "video";
@@ -102,7 +108,7 @@ export async function downloadAssetBytes(userId: string, key: string): Promise<U
 
 /** Remove Storage objects that belong to this user (best-effort). */
 export async function removeAssetObjects(userId: string, keys: string[]): Promise<void> {
-  const owned = keys.filter((k) => ownedKey(userId, k));
+  const owned = keys.filter((k) => ownedKey(userId, k)).flatMap((k) => [k, thumbKey(k)]);
   if (!owned.length) return;
   await getServiceClient().storage.from(BUCKET).remove(owned);
 }
@@ -114,10 +120,10 @@ export interface AssetFile {
 }
 
 /** Resolve storage_path for an owned, non-deleted asset. */
-async function assetPath(userId: string, assetId: string): Promise<{ mediaType: string; storagePath: string } | null> {
+async function assetPath(userId: string, assetId: string): Promise<{ mediaType: string; storagePath: string; bytes: number } | null> {
   const { data: row, error } = await db()
     .from("asset")
-    .select("media_type, storage_path, save_id")
+    .select("media_type, storage_path, save_id, bytes")
     .eq("user_id", userId)
     .eq("id", assetId)
     .maybeSingle();
@@ -133,7 +139,7 @@ async function assetPath(userId: string, assetId: string): Promise<{ mediaType: 
     .maybeSingle();
   if (sErr) sbError(sErr);
   if (!save) return null;
-  return { mediaType: row.media_type, storagePath: row.storage_path };
+  return { mediaType: row.media_type, storagePath: row.storage_path, bytes: row.bytes };
 }
 
 /** Owner-filtered lookup; null when missing, foreign, or its save is deleted. */
@@ -145,11 +151,49 @@ export async function readAsset(userId: string, assetId: string): Promise<AssetF
   return { mediaType: meta.mediaType, bytes: Buffer.from(bytes), storagePath: meta.storagePath };
 }
 
-/** Bearer-gated signed preview URL for an asset id. */
-export async function signedUrlForAsset(userId: string, assetId: string, expiresSec = 120): Promise<string | null> {
+/** Bearer-gated signed preview URL for an asset id. `thumb` falls back to the original. */
+export async function signedUrlForAsset(userId: string, assetId: string, thumb = false, expiresSec = 120): Promise<string | null> {
   const meta = await assetPath(userId, assetId);
   if (!meta) return null;
-  return signedAssetUrl(userId, meta.storagePath, expiresSec);
+  const small = thumb ? await signedAssetUrl(userId, thumbKey(meta.storagePath), expiresSec) : null;
+  return small ?? signedAssetUrl(userId, meta.storagePath, expiresSec);
+}
+
+/** Pixel size of a thumbnail: PNG, JPEG or one of WebP's three layouts. */
+function thumbSize(b: Uint8Array): { w: number; h: number } | null {
+  if (!startsWith(b, [0x57, 0x45, 0x42, 0x50], 8)) return imageSize(b);
+  if (b.length < 30) return null;
+  const at = (i: number, n: number) => b.subarray(i, i + n).reduceRight((sum, byte) => sum * 256 + byte, 0);
+  const layout = String.fromCharCode(...b.subarray(12, 16));
+  if (layout === "VP8X") return { w: at(24, 3) + 1, h: at(27, 3) + 1 };
+  if (layout === "VP8L") return { w: (at(21, 4) & 0x3fff) + 1, h: ((at(21, 4) >>> 14) & 0x3fff) + 1 };
+  if (layout === "VP8 ") return { w: at(26, 2) & 0x3fff, h: at(28, 2) & 0x3fff };
+  return null;
+}
+
+/**
+ * Stores the thumbnail a client made for an image. Only a real, small copy is taken and the first one
+ * wins; the original is never written. False when the asset isn't the user's or has since been deleted.
+ */
+export async function storeThumbnail(userId: string, assetId: string, bytes: Uint8Array): Promise<boolean> {
+  const sniffed = sniffUpload(bytes);
+  const size = sniffed?.kind === "image" && sniffed.mediaType !== "image/gif" ? thumbSize(bytes) : null;
+  if (!sniffed || !size || Math.max(size.w, size.h) > MAX_THUMB_SIDE) {
+    throw new ApiError(415, "unsupported_type", `A thumbnail must be a JPEG, PNG or WebP of at most ${MAX_THUMB_SIDE}px.`);
+  }
+  const meta = await assetPath(userId, assetId);
+  // A GIF's thumbnail would be a still frame.
+  if (!meta || !meta.mediaType.startsWith("image/") || meta.mediaType === "image/gif" || bytes.length >= meta.bytes) return false;
+  const bucket = getServiceClient().storage.from(BUCKET);
+  const { error } = await bucket.upload(thumbKey(meta.storagePath), bytes, { contentType: sniffed.mediaType, upsert: false });
+  // Storage reports an existing object as statusCode "409".
+  if (error && (error as { statusCode?: string }).statusCode !== "409") throw error;
+  // A delete that ran since the check above may have missed this object. A later one removes it itself.
+  if (!(await assetPath(userId, assetId).catch(() => null))) {
+    await bucket.remove([thumbKey(meta.storagePath)]);
+    return false;
+  }
+  return true;
 }
 
 /** Pixel size from PNG / GIF / JPEG headers, or null (also for WebP and anything unknown). */
