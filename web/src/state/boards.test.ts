@@ -689,6 +689,29 @@ describe('main area', () => {
       return { out, unmount: () => act(() => root.unmount()) };
     }
 
+    it('a card removed from its board does not reappear in main', async () => {
+      await _resetForTests();
+      localStorage.clear();
+      vi.useFakeTimers();
+      const { out, unmount } = mount();
+      act(() => void vi.advanceTimersByTime(10));
+      let boardId = '';
+      act(() => void (boardId = out.store!.create('A')));
+      const card = userRef();
+      act(() => { refsInternal.add(card); out.store!.addRef(boardId, card.id); });
+      act(() => void vi.advanceTimersByTime(10));
+      act(() => void out.store!.removeItemsOfRef(card.id));
+      act(() => refsInternal.add(userRef())); // any later library change re-runs auto-place
+      act(() => void vi.advanceTimersByTime(10));
+      expect(out.store!.itemsOf(MAIN_ID).map((i) => i.refId)).not.toContain(card.id);
+      unmount();
+    });
+
+    it('never auto-places a text box in main', () => {
+      const text = { ...userRef(), kind: 'note' as const, textStyle: 'medium' as const };
+      expect(refsToAutoPlace([text], { boards: [], items: {}, lastOpenedId: null }, new Set())).toEqual([]);
+    });
+
     it('useBoard(MAIN_ID) and addRef work; auto-place is forward-only and skips refs already placed', async () => {
       await _resetForTests();
       localStorage.clear();

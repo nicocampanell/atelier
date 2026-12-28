@@ -49,7 +49,7 @@ export function filterReferences(
   serverIds?: readonly string[],
 ): Reference[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const eligible = list.filter((ref) => !ref.ink && tags.every((tag) => ref.tags.includes(tag)));
+  const eligible = list.filter((ref) => !ref.ink && !ref.textStyle && tags.every((tag) => ref.tags.includes(tag)));
   const byServerId = new Map<string, Reference>();
   if (serverIds?.length) {
     for (const ref of eligible) {
@@ -293,7 +293,7 @@ export function SearchBar({
   );
 
   const viewed = useMemo(
-    () => viewedIds.map((id) => byId[id]).filter((r): r is Reference => Boolean(r)),
+    () => viewedIds.map((id) => byId[id]).filter((r): r is Reference => Boolean(r) && !r.textStyle),
     [viewedIds, byId],
   );
 
