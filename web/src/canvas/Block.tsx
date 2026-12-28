@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { ExternalLink, Folder, Link as LinkIcon, Video } from 'lucide-react';
 import type { BoardItem } from '../types';
 import { BoardPreview } from '../boards/BoardPreview';
@@ -93,6 +93,38 @@ function Shell({ item, className, label, inert, phase, delay, children, ...h }: 
   );
 }
 
+/**
+ * A video has no thumbnail, so its card needs the whole file. Ask for it only when the card is on or
+ * near the screen: a board mounts far more than it shows, and fetching every mounted video overruns
+ * the 256 MB media cache, which then downloads them all again on each launch.
+ */
+function VideoPlaceholder({ id, title, source }: { id: string; title: string; source: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = el.current!;
+    if (typeof IntersectionObserver === 'undefined') {
+      void ensureOriginal(id);
+      return;
+    }
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      void ensureOriginal(id);
+    }, { root: node.closest('.canvas-frame'), rootMargin: '25%' });
+    seen.observe(node);
+    return () => seen.disconnect();
+  }, [id]);
+  return (
+    <div className="block__link" ref={el}>
+      <Video className="block__link-icon" size={18} aria-hidden="true" />
+      <div className="block__link-text">
+        <div className="block__link-title">{title}</div>
+        <div className="block__link-source">Video · {source}</div>
+      </div>
+    </div>
+  );
+}
+
 function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowDetail, editing, onEditDone, board, drop, ...h }: Props) {
   const ref = useReference(item.refId);
   const shown = ref ? (hiRes ? (ref.src ?? ref.thumbSrc) : (ref.thumbSrc ?? ref.src)) : undefined;
@@ -100,9 +132,6 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
   useEffect(() => {
     if (needsOriginal) void ensureOriginal(item.refId);
   }, [needsOriginal, item.refId]);
-  useEffect(() => {
-    if (ref?.kind === 'video' && !ref.src) void ensureOriginal(item.refId);
-  }, [ref?.kind, ref?.src, item.refId]);
   const [loaded, setLoaded] = useState(() => !!shown && LOADED.has(shown));
   const inert = !!dimmed || phase === 'exit';
   const lifted = selected && dragging;
@@ -213,15 +242,7 @@ function BlockImpl({ item, selected, dragging, dimmed, phase, delay, hiRes, lowD
         {ref.kind === 'video' && ref.src && !plain && (
           <video className="block__img is-loaded" src={ref.src} muted playsInline preload="metadata" aria-hidden="true" />
         )}
-        {ref.kind === 'video' && !ref.src && (
-          <div className="block__link">
-            <Video className="block__link-icon" size={18} aria-hidden="true" />
-            <div className="block__link-text">
-              <div className="block__link-title">{ref.title}</div>
-              <div className="block__link-source">Video · {ref.source}</div>
-            </div>
-          </div>
-        )}
+        {ref.kind === 'video' && !ref.src && <VideoPlaceholder key={ref.id} id={ref.id} title={ref.title} source={ref.source} />}
         {ref.kind === 'video' && ref.src && !plain && (
           <div className="block__caption"><span className="block__caption-title">{ref.title}</span><span className="block__caption-source">Video · {ref.source}</span></div>
         )}
