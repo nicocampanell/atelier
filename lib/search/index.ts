@@ -278,7 +278,7 @@ export async function search(
   if (canMatchVisually && !hasVisualMatches && process.env.TYPESAFE_API_KEY?.trim()) {
     let recentQ = db()
       .from("save")
-      .select("id, title, description, preview_url, tags, extracted_text, created_at, kind")
+      .select("id, title, description, preview_url, tags, created_at, kind")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
@@ -319,7 +319,6 @@ export async function search(
       preview_url: string | null;
       tags: string[] | null;
       description: string | null;
-      body: string | null;
     };
     const recent: RecentRow[] = [];
     for (const s of recentSaves ?? []) {
@@ -335,7 +334,6 @@ export async function search(
         preview_url: s.preview_url,
         tags: s.tags,
         description: s.description,
-        body: s.extracted_text ? String(s.extracted_text).slice(0, 2500) : null,
       });
     }
 
@@ -361,21 +359,31 @@ export async function search(
       }
     }
     const limited = selected.slice(0, 24);
-    const candidates = await Promise.all(
-      limited.map(async (r) => {
-        const bytes = await loadSaveImage(userId, {
-          storagePath: r.storage_path,
-          mediaType: r.media_type,
-          bytes: r.bytes,
-          previewUrl: r.preview_url,
-        });
-        const text = [r.title, r.tags?.length ? `Visual tags: ${r.tags.join(", ")}` : null, r.description, r.body]
-          .filter(Boolean)
-          .join("\n");
-        const format = bytes ? jevFormat(bytes) : null;
-        return { text, image: bytes && format ? { bytes, format } : undefined };
-      }),
-    );
+    // Document text can be 200k characters a save, so it is read only for the rows Jev will see.
+    const [{ data: texts, error: tErr }, images] = await Promise.all([
+      db().from("save").select("id, extracted_text").eq("user_id", userId).in("id", limited.map((r) => r.save_id)).limit(24),
+      Promise.all(
+        limited.map((r) =>
+          loadSaveImage(userId, {
+            storagePath: r.storage_path,
+            mediaType: r.media_type,
+            bytes: r.bytes,
+            previewUrl: r.preview_url,
+          }),
+        ),
+      ),
+    ]);
+    if (tErr) sbError(tErr);
+    const textBySave = new Map((texts ?? []).map((s) => [s.id, s.extracted_text]));
+    const candidates = limited.map((r, i) => {
+      const bytes = images[i];
+      const body = textBySave.get(r.save_id);
+      const text = [r.title, r.tags?.length ? `Visual tags: ${r.tags.join(", ")}` : null, r.description, body ? String(body).slice(0, 2500) : null]
+        .filter(Boolean)
+        .join("\n");
+      const format = bytes ? jevFormat(bytes) : null;
+      return { text, image: bytes && format ? { bytes, format } : undefined };
+    });
     const scores = await scoreWithJev(q, candidates);
     if (scores) {
       semantic = true;
