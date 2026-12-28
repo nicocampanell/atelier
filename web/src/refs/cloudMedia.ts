@@ -101,17 +101,38 @@ export async function getCloudMedia(id: string, kind: BlobKind): Promise<Blob | 
   return data;
 }
 
+let trimming: Promise<void> | undefined;
+let queued: [ids: string[], maxBytes: number] | undefined;
+
 /** Trim only files whose complete reference snapshot has been committed to the cloud. */
-export async function trimCloudOriginals(confirmedIds: string[], maxBytes = 256 * 1024 * 1024): Promise<void> {
+export function trimCloudOriginals(confirmedIds: string[], maxBytes = 256 * 1024 * 1024): Promise<void> {
+  // One pass at a time: overlapping passes each count the same excess and delete different files.
+  // Calls made during a pass share one more, with the latest list.
+  queued = [confirmedIds, maxBytes];
+  return trimming ??= (async () => {
+    try {
+      while (queued) {
+        const next = queued;
+        queued = undefined;
+        await trim(...next);
+      }
+    } finally {
+      trimming = undefined;
+    }
+  })();
+}
+
+async function trim(confirmedIds: string[], maxBytes: number): Promise<void> {
   const entries: { id: string; size: number }[] = [];
   for (const id of confirmedIds) {
     if (!confirmed.has(id)) continue;
-    const blob = await blobStore.get(id, 'orig');
-    if (blob) entries.push({ id, size: blob.size });
+    const size = await blobStore.size(id, 'orig');
+    if (size) entries.push({ id, size });
   }
   let total = entries.reduce((sum, entry) => sum + entry.size, 0);
   for (const entry of entries) {
     if (total <= maxBytes) break;
+    if (!confirmed.has(entry.id)) continue; // it may have changed while sizes were being read
     if (await blobStore.deleteKind(entry.id, 'orig')) total -= entry.size;
   }
 }

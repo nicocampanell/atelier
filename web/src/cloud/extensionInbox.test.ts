@@ -9,6 +9,7 @@ vi.mock('../refs/idb', () => {
     blobStore: {
       put: async (id: string, kind: string, blob: Blob) => { put(id, kind, blob); return true; },
       get: async (id: string, kind: string) => db.blobs.get(`${id}:${kind}`),
+      size: async (id: string, kind: string) => db.blobs.get(`${id}:${kind}`)?.size ?? 0,
       delete: async (id: string) => { db.blobs.delete(`${id}:orig`); db.blobs.delete(`${id}:thumb`); },
       deleteKind: async () => true,
       metaAll: async () => [...db.meta.values()],

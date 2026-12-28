@@ -9,6 +9,8 @@ export interface BlobStore {
   /** Resolves true when the blob reached IndexedDB, false when it is only held in memory. */
   put(refId: string, kind: BlobKind, blob: Blob): Promise<boolean>;
   get(refId: string, kind: BlobKind): Promise<Blob | undefined>;
+  /** Bytes of a cached blob, 0 when there is none. Reads it only if this store has not seen it yet. */
+  size(refId: string, kind: BlobKind): Promise<number>;
   /** Removes one cached blob and reports whether persistent deletion succeeded. */
   deleteKind(refId: string, kind: BlobKind): Promise<boolean>;
   /** Removes both blobs of a reference. */
@@ -52,6 +54,8 @@ function run<T>(db: IDBDatabase, store: string, mode: IDBTransactionMode, fn: (s
 /** `factory` is injectable for tests; pass null to force the in-memory fallback. */
 export function createBlobStore(factory: IDBFactory | null | undefined, name = DB_NAME): BlobStore {
   const memory = new Map<string, Blob>();
+  /** Sizes of what was last written, read or removed here, so trimming need not reread blobs. */
+  const sizes = new Map<string, number>();
   let dbPromise: Promise<IDBDatabase | null> | null = null;
 
   const db = (): Promise<IDBDatabase | null> => {
@@ -60,7 +64,7 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
     return dbPromise;
   };
 
-  return {
+  const store: BlobStore = {
     async putCapture(record, original, thumb) {
       const d = await db();
       if (!d) return false;
@@ -74,6 +78,8 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error);
         });
+        sizes.set(key(record.id, 'orig'), original.size);
+        sizes.set(key(record.id, 'thumb'), thumb.size);
         return true;
       } catch {
         return false;
@@ -86,12 +92,14 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
         try {
           await run(d, STORE, 'readwrite', (s) => [s.put(blob, k)]);
           memory.delete(k);
+          sizes.set(k, blob.size);
           return true;
         } catch {
           /* fall through to memory */
         }
       }
       memory.set(k, blob);
+      sizes.set(k, blob.size);
       return false;
     },
     async get(refId, kind) {
@@ -102,10 +110,15 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
       if (!d) return undefined;
       try {
         const [v] = await run<unknown>(d, STORE, 'readonly', (s) => [s.get(k)]);
-        return v instanceof Blob ? v : undefined;
+        const blob = v instanceof Blob ? v : undefined;
+        sizes.set(k, blob?.size ?? 0);
+        return blob;
       } catch {
         return undefined;
       }
+    },
+    async size(refId, kind) {
+      return sizes.get(key(refId, kind)) ?? (await store.get(refId, kind))?.size ?? 0;
     },
     async deleteKind(refId, kind) {
       const k = key(refId, kind);
@@ -114,12 +127,16 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
       try {
         await run(d, STORE, 'readwrite', (s) => [s.delete(k)]);
         memory.delete(k);
+        sizes.set(k, 0);
         return true;
       } catch { return false; }
     },
     async delete(refId) {
       const keys = [key(refId, 'orig'), key(refId, 'thumb')];
-      for (const k of keys) memory.delete(k);
+      for (const k of keys) {
+        memory.delete(k);
+        sizes.delete(k);
+      }
       const d = await db();
       if (!d) return;
       try {
@@ -149,6 +166,7 @@ export function createBlobStore(factory: IDBFactory | null | undefined, name = D
       }
     },
   };
+  return store;
 }
 
 function defaultFactory(): IDBFactory | null {
@@ -167,6 +185,7 @@ export function configureBlobStore(uid: string): void {
 export const blobStore: BlobStore = {
   put: (...args) => activeStore.put(...args),
   get: (...args) => activeStore.get(...args),
+  size: (...args) => activeStore.size(...args),
   delete: (...args) => activeStore.delete(...args),
   deleteKind: (...args) => activeStore.deleteKind(...args),
   metaAll: () => activeStore.metaAll(),
