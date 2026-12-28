@@ -4,7 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { AtelierClient, loadConfig } from "./client.js";
+import { AtelierClient, loadConfig, pooled } from "./client.js";
 import { buildBoardBrief, combineBriefs, type BriefMode } from "./brief.js";
 import { listVisualTags } from "./tags.js";
 import { MAX_VIDEO_SAMPLES } from "./video.js";
@@ -202,11 +202,11 @@ export function createServer(client: AtelierClient) {
         }));
         const content: InspectionContent[] = [{ type: "text", text: JSON.stringify(references) }];
         if (images) {
-          for (const ref of references) {
-            if (!("kind" in ref) || (ref.kind !== "image" && ref.kind !== "video")) continue;
-            const thumb = await client.getLibraryThumbnail(ref.id);
-            if (thumb) content.push({ type: "text", text: ref.id }, { type: "image", ...thumb });
-          }
+          const visual = references.flatMap((ref) => ("kind" in ref && (ref.kind === "image" || ref.kind === "video") ? [ref.id] : []));
+          const thumbs = await pooled(visual, (id) => client.getLibraryThumbnail(id));
+          thumbs.forEach((thumb, i) => {
+            if (thumb) content.push({ type: "text", text: visual[i]! }, { type: "image", ...thumb });
+          });
         }
         return { content };
       } catch (e) {

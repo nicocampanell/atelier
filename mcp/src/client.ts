@@ -91,8 +91,23 @@ export function loadConfig(): AtelierConfig {
   return { apiUrl, supabaseUrl, supabaseAnonKey, email, password };
 }
 
+/** `Promise.all` over `items`, at most six requests in flight. Results keep the input order. */
+export async function pooled<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, items.length) }, worker));
+  return out;
+}
+
 export class AtelierClient {
   private session: Session | null = null;
+  private pending: Promise<Session> | null = null;
   private readonly supabase: SupabaseClient;
 
   constructor(private readonly cfg: AtelierConfig) {
@@ -101,7 +116,15 @@ export class AtelierClient {
     });
   }
 
-  private async ensureSession(): Promise<Session> {
+  /** Parallel callers share one sign-in or token refresh. */
+  private ensureSession(): Promise<Session> {
+    this.pending ??= this.openSession().finally(() => {
+      this.pending = null;
+    });
+    return this.pending;
+  }
+
+  private async openSession(): Promise<Session> {
     if (this.session?.access_token) {
       const exp = this.session.expires_at ?? 0;
       if (exp * 1000 > Date.now() + 60_000) return this.session;
@@ -213,14 +236,13 @@ export class AtelierClient {
 
   async getSaves(ids: string[]): Promise<Map<string, Save>> {
     const out = new Map<string, Save>();
-    // ponytail: sequential fetches; batch endpoint if boards routinely exceed ~50 saves
-    for (const id of ids) {
+    await pooled(ids, async (id) => {
       try {
         out.set(id, await this.getSave(id));
       } catch {
         // missing/deleted save — board GET already drops some; skip quietly
       }
-    }
+    });
     return out;
   }
 
