@@ -11,6 +11,8 @@ export function startIndex() {
   // relaunch sends no media for items it already holds.
   const done = new Map<string,string>();
   const asked = new Set<string>();
+  // The IDs last reconciled. Rows are only added for these, so the same set has nothing to drop.
+  let reconciled: string | undefined;
   let running = false;
   let pending = false;
   function searchText(ref: Reference) {
@@ -74,7 +76,12 @@ export function startIndex() {
         const ids = new Set(ready.map(r=>r.id));
         for (const id of done.keys()) if (!ids.has(id)) done.delete(id);
         for (const id of asked) if (!ids.has(id)) asked.delete(id);
-        await api.embed({op:'reconcile', ids:[...ids]});
+        // The store notifies for every loaded thumbnail; a large library's ID list is ~200 KB.
+        const keep = [...ids];
+        if (keep.join() !== reconciled) {
+          await api.embed({op:'reconcile', ids:keep});
+          reconciled = keep.join();
+        }
         // If the question fails, everything is sent, and the worker skips what it has.
         await skipIndexed(ready).catch(() => {});
         for (const ref of ready) {
