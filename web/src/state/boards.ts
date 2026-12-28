@@ -9,6 +9,7 @@ import { reducer as boardReducer, uid, useTextSync, type Board, type BoardAction
 import { syncTextItems } from '../canvas/textBox';
 import { BOARD_TILE_H, BOARD_TILE_W, MAIN_ID, type BoardMeta, type BoardsStore, type PlacedItem } from './contracts';
 import { inkFromText, inkRefId, inkToText } from '../canvas/ink';
+import { createPoller } from './poll';
 
 export const BOARDS_STORAGE_KEY = accountKey('atelier.boards.v1');
 export const LEGACY_STORAGE_KEY = accountKey('atelier.board.v1');
@@ -634,6 +635,7 @@ export function useBoards(): BoardsStore {
   const writing = useRef(new Map<string, number>());
   const reported = useRef(new Set<string>());
   const creating = useRef(new Set<string>());
+  const poller = useRef<ReturnType<typeof createPoller> | null>(null);
   // Only imports with confirmed project membership are eligible for automatic overview placement.
   const checkedImports = useRef(new Set<string>());
   // No seen list at mount: existing refs are marked seen then, and server refs that arrive with the first merge too.
@@ -695,6 +697,7 @@ export function useBoards(): BoardsStore {
             } catch (error) {
               if (!meta && error instanceof ApiClientError && error.status === 409) dirty.current.delete(id);
               else dirty.current.add(id);
+              poller.current?.changed();
               if (!reported.current.has(id)) { reported.current.add(id); window.dispatchEvent(new Event('atelier-board-sync-error')); }
             } finally {
               const remaining = (writing.current.get(id) ?? 1) - 1;
@@ -718,6 +721,7 @@ export function useBoards(): BoardsStore {
       send({ type: 'serverAssociate', boardId: id, serverId: project.id });
       send({ type: 'serverRetry', boardId: id });
     }).catch(() => {
+      poller.current?.changed();
       if (!reported.current.has(id)) { reported.current.add(id); window.dispatchEvent(new Event('atelier-board-sync-error')); }
     }).finally(() => creating.current.delete(id));
   }, [send]);
@@ -731,6 +735,7 @@ export function useBoards(): BoardsStore {
     let alive = true;
     let loading = false;
     let listedProjects = new Map<string, ServerProject>();
+    let lastProjects = '';
     const reading = new Set<string>();
     let membership: { refs: Set<string>; pending: Set<string> } | undefined;
 
@@ -750,11 +755,15 @@ export function useBoards(): BoardsStore {
       for (const id of dirty.current) if (!writing.current.has(id)) send({ type: 'serverRetry', boardId: id });
       loading = true;
       try {
-        await refreshServerSaves();
+        const savesChanged = await refreshServerSaves();
         if (!alive) return;
+        if (savesChanged) poller.current?.changed();
         const imports = new Set(refsStore.getSnapshot().list.filter((r) => r.serverId && !mainSeen.has(r.id)).map((r) => r.id));
         const { projects } = await listProjects();
         if (!alive) return;
+        const listing = JSON.stringify(projects);
+        if (listing !== lastProjects) poller.current?.changed();
+        lastProjects = listing;
         const index = new Map(projects.map((project) => [project.id, project]));
         const remoteIds = [...index.keys()];
         // Keep a slow request useful across polls when it covers the same projects and imported refs.
@@ -802,6 +811,7 @@ export function useBoards(): BoardsStore {
             if (!alive || !latest) return;
             const previous = ref.current.boards.find((b) => b.id === localId);
             if (!previous || dirty.current.has(localId) || writing.current.has(localId) || rawBoards.current.get(localId) !== base) return;
+            if (JSON.stringify(board) !== JSON.stringify(base)) poller.current?.changed();
             rawBoards.current.set(localId, board);
             const camera = board.camera.x === 0 && board.camera.y === 0 && board.camera.zoom === 1 ? null : board.camera;
             const meta = { ...previous, camera, name: latest.name, updatedAt: Date.parse(latest.updatedAt) };
@@ -829,9 +839,9 @@ export function useBoards(): BoardsStore {
       } catch { /* Preserve the cache when the project list fails. */ }
       finally { loading = false; }
     };
-    void refresh();
-    const interval = setInterval(() => void refresh(), 5000);
-    return () => { alive = false; checkedImports.current.clear(); clearInterval(interval); };
+    const current = createPoller(refresh, () => dirty.current.size > 0 || ref.current.boards.some((b) => b.serverPending));
+    poller.current = current;
+    return () => { alive = false; checkedImports.current.clear(); current.stop(); poller.current = null; };
   }, [backend, send, createRemote]);
 
   useEffect(() => refsStore.subscribe(() => {
