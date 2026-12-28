@@ -3,7 +3,7 @@
 // Pond's version also forwarded logs and read Pond settings; neither applies.
 import { type CaptureMessage, type CaptureRequest, HOOK_CHANNEL, type SourceId } from "../lib/contracts";
 
-const SOURCE_IDS: readonly SourceId[] = ["pinterest", "arena", "twitter", "instagram"];
+const SOURCE_IDS: readonly SourceId[] = ["pinterest", "arena", "twitter", "instagram", "cosmos"];
 
 /** Serialized HookEvent size limit. */
 export const MAX_PAYLOAD_BYTES = 32 * 1024;
@@ -13,6 +13,7 @@ const PAGE_HOSTS: Record<SourceId, readonly string[]> = {
   arena: ["are.na"],
   twitter: ["x.com", "twitter.com"],
   instagram: ["instagram.com"],
+  cosmos: ["cosmos.so"],
 };
 
 function isRec(value: unknown): value is Record<string, unknown> {

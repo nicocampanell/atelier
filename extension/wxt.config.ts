@@ -66,6 +66,8 @@ export default defineConfig({
       "https://x.com/*",
       "https://twitter.com/*",
       "https://www.instagram.com/*",
+      "https://cosmos.so/*",
+      "https://www.cosmos.so/*",
       // Double-Option pick pages: the preview overlay is injected without a toolbar gesture.
       "https://app.slack.com/*",
       "https://figma.com/*",

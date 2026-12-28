@@ -148,7 +148,7 @@ async function main() {
     for (const bad of ["cookies", "nativeMessaging"]) assert(!perms.includes(bad), `permission ${bad} present`);
     const hosts: string[] = m.host_permissions ?? [];
     assert(!hosts.some((h) => h === "<all_urls>" || h === "*://*/*"), `broad host permission: ${hosts.join(",")}`);
-    const HOOK_HOSTS = ["https://*.pinterest.com/*", "https://are.na/*", "https://www.are.na/*", "https://x.com/*", "https://twitter.com/*", "https://www.instagram.com/*"];
+    const HOOK_HOSTS = ["https://*.pinterest.com/*", "https://are.na/*", "https://www.are.na/*", "https://x.com/*", "https://twitter.com/*", "https://www.instagram.com/*", "https://cosmos.so/*", "https://www.cosmos.so/*"];
     assert(hosts.every((h) => /^http:\/\/localhost/.test(h) || HOOK_HOSTS.includes(h)), `unexpected host permissions: ${hosts.join(",")}`);
     assert((m.optional_host_permissions ?? []).length > 0, "no optional_host_permissions for custom servers");
     assert(!m.content_security_policy, "custom CSP present");
