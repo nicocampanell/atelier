@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createBlobStore } from './idb';
 
 /** Minimal in-memory IDBFactory: just enough for open / transaction / put / get / delete. */
@@ -116,6 +116,23 @@ describe('metadata records', () => {
       expect(await s.metaWrite([{ id: 'u-1' }], [])).toBe(false);
     }
     expect(await createBlobStore(fakeFactory({ failPut: true }).factory).metaWrite([{ id: 'u-1' }], [])).toBe(false);
+  });
+});
+
+describe('blob sizes', () => {
+  it('follows writes and removals, and reads an unseen blob only once', async () => {
+    const { factory } = fakeFactory();
+    await createBlobStore(factory).put('u-1', 'orig', new Blob(['12345']));
+    const s = createBlobStore(factory);
+    const get = vi.spyOn(s, 'get');
+    expect([await s.size('u-1', 'orig'), await s.size('u-1', 'orig'), await s.size('u-2', 'orig'), await s.size('u-2', 'orig')]).toEqual([5, 5, 0, 0]);
+    expect(get).toHaveBeenCalledTimes(2);
+    await s.put('u-2', 'orig', new Blob(['123']));
+    await s.deleteKind('u-1', 'orig');
+    expect([await s.size('u-2', 'orig'), await s.size('u-1', 'orig')]).toEqual([3, 0]);
+    expect(get).toHaveBeenCalledTimes(2);
+    await s.delete('u-2');
+    expect(await s.size('u-2', 'orig')).toBe(0);
   });
 });
 
