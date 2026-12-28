@@ -52,6 +52,8 @@ test("save reads run at most six at a time, skip missing saves and share one sig
   let peak = 0;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
+    // An older deployment answers the batch request with a plain first page.
+    if (String(input).includes("?ids=")) return Response.json({ ok: true, data: { saves: [], next: null } });
     peak = Math.max(peak, ++active);
     await new Promise((r) => setTimeout(r, 5));
     active--;
@@ -67,4 +69,16 @@ test("save reads run at most six at a time, skip missing saves and share one sig
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("saves are read 100 per request when the API supports ids", async () => {
+  const client = new AtelierClient(config);
+  const paths: string[] = [];
+  client.api = async <T>(path: string): Promise<T> => {
+    paths.push(path);
+    return { saves: path.split("=")[1]!.split(",").map((id) => save(id, "https://site.example")), byIds: true } as T;
+  };
+  const ids = Array.from({ length: 250 }, (_, i) => `s${i}`);
+  assert.equal((await client.getSaves(ids)).size, 250);
+  assert.equal(paths.length, 3);
 });

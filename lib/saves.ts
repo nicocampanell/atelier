@@ -177,6 +177,20 @@ export async function getSave(userId: string, id: string): Promise<Save | null> 
   return toSave(data as SaveRow, assets.get(id) ?? null);
 }
 
+/** The live saves among `ids` (at most 100); unknown or deleted ids are left out. */
+export async function getSaves(userId: string, ids: string[]): Promise<Save[]> {
+  const { data, error } = await db()
+    .from("save")
+    .select("id, kind, source_url, title, description, preview_url, status, error, duplicate_of, created_at, tags")
+    .eq("user_id", userId)
+    .in("id", ids)
+    .is("deleted_at", null)
+    .limit(ids.length);
+  if (error) sbError(error);
+  const assets = await assetsFor(userId, (data ?? []).map((r) => r.id));
+  return ((data ?? []) as SaveRow[]).map((r) => toSave(r, assets.get(r.id) ?? null));
+}
+
 function encodeCursor(iso: string, id: string): string {
   return Buffer.from(`${iso}|${id}`).toString("base64url");
 }
