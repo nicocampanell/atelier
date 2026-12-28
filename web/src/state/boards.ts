@@ -345,10 +345,11 @@ export function placeRefInMain(items: BoardItem[], boards: BoardMeta[], ref: Ref
 /**
  * Refs that should be added to the main area: saved by the user or the server, not yet on any
  * board or in main, and never auto-placed before (so a card deleted from main stays gone).
+ * Text boxes are canvas content, not saves: they only ever live where they were typed.
  */
 export function refsToAutoPlace(refs: readonly Reference[], state: BoardsState, seen: ReadonlySet<string>): string[] {
   const placed = new Set(Object.values(state.items).flatMap((list) => list.map((i) => i.refId)));
-  return refs.filter((r) => !r.ink && (r.userAdded || r.serverId) && !seen.has(r.id) && !placed.has(r.id)).map((r) => r.id);
+  return refs.filter((r) => !r.ink && !r.textStyle && (r.userAdded || r.serverId) && !seen.has(r.id) && !placed.has(r.id)).map((r) => r.id);
 }
 
 export const MAIN_SEEN_KEY = accountKey('atelier.main.seen.v1');
@@ -941,6 +942,9 @@ export function useBoards(): BoardsStore {
   useEffect(() => {
     const placeNew = () => {
       const refs = refsStore.getSnapshot().list.filter((r) => !r.serverId || checkedImports.current.has(r.id));
+      // A ref that is already on a board counts as handled, so removing it there never sends it to main.
+      const unmarked = Object.values(ref.current.items).flatMap((list) => list.map((i) => i.refId)).filter((id) => !mainSeen.has(id));
+      if (unmarked.length) markMainSeen(unmarked);
       const ids = refsToAutoPlace(refs, ref.current, mainSeen);
       if (!ids.length) return;
       markMainSeen(ids);
